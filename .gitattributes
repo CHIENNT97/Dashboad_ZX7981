@@ -1,2 +1,10 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Force LF line endings for OpenWrt/Linux compatibility
+* text=auto eol=lf
+Makefile text eol=lf
+*.sh text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+files/www/cgi-bin/* text eol=lf
+files/etc/init.d/* text eol=lf
+files/etc/uci-defaults/* text eol=lf
+*.ps1 text eol=crlf

@@ -1,0 +1,6 @@
+#!/bin/sh
+
+chmod +x /www/cgi-bin/dashboard-api /usr/bin/dash-watchdog.sh /etc/init.d/dash-watchdog 2>/dev/null
+/etc/init.d/dash-watchdog enable 2>/dev/null
+
+exit 0
