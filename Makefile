@@ -54,7 +54,7 @@ endef
 define Package/zx7981pd-dashboard/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
-	/etc/init.d/dash-watchdog enable >/dev/null 2>&1
+	/etc/uci-defaults/99-zx7981pd-dashboard >/dev/null 2>&1
 	/etc/init.d/dash-watchdog restart >/dev/null 2>&1
 }
 exit 0
@@ -65,6 +65,7 @@ define Package/zx7981pd-dashboard/prerm
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/dash-watchdog stop >/dev/null 2>&1
 	/etc/init.d/dash-watchdog disable >/dev/null 2>&1
+	[ -f /www/index.html.luci.bak ] && mv /www/index.html.luci.bak /www/index.html 2>/dev/null
 }
 exit 0
 endef

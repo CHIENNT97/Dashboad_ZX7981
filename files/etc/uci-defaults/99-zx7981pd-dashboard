@@ -3,4 +3,28 @@
 chmod +x /www/cgi-bin/dashboard-api /usr/bin/dash-watchdog.sh /etc/init.d/dash-watchdog 2>/dev/null
 /etc/init.d/dash-watchdog enable 2>/dev/null
 
+if [ -f /www/index.html ] && [ ! -f /www/index.html.luci.bak ]; then
+	cp /www/index.html /www/index.html.luci.bak 2>/dev/null
+fi
+
+cat <<'EOF' > /www/index.html
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+		<meta http-equiv="Pragma" content="no-cache" />
+		<meta http-equiv="Expires" content="0" />
+		<meta http-equiv="refresh" content="0; URL=/dashboard/" />
+		<script>location.replace('/dashboard/');</script>
+		<style>
+			body { background: #150a2a; color: #fdf2f8; font-family: sans-serif; }
+			a { color: #f472b6; }
+		</style>
+	</head>
+	<body>
+		<a href="/dashboard/">ZX7981PD 5G Dashboard</a>
+	</body>
+</html>
+EOF
+
 exit 0

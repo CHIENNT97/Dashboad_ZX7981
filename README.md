@@ -1,6 +1,6 @@
 # ZX7981PD 5G Dashboard (`zx7981pd-dashboard`)
 
-Giao diện quản trị 5G nhẹ, đẹp (mặc định chủ đề **Anime**) dành cho **ZX7981PD (Fibocom FM350-GL)** chạy OpenWrt / ImmortalWrt, truy cập tại `http://<IP-modem>/dashboard/`.
+Giao diện quản trị 5G nhẹ, đẹp (mặc định chủ đề **Anime**) dành cho **ZX7981PD (Fibocom FM350-GL)** chạy OpenWrt / ImmortalWrt. Khi truy cập trực tiếp địa chỉ IP modem (`http://<IP-modem>/`) sẽ tự động chuyển hướng vào `/dashboard/` (LuCI vẫn truy cập bình thường tại `/cgi-bin/luci/`).
 
 ## Tính năng
 - **Tổng quan**: Tốc độ tải xuống/tải lên thời gian thực, đo Ping ICMP chuẩn (chạy ngầm, bỏ gói wake-up), sóng 4G/5G CA (tự ẩn khi không đọc được sóng), IP Public/WAN, nhiệt độ, CPU/RAM.
