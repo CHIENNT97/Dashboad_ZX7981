@@ -1,0 +1,1 @@
+{"enabled":true,"timeout_min":5,"interval_sec":30,"hosts":"1.1.1.1 8.8.8.8","startup_delay_sec":120,"action":"reboot"}

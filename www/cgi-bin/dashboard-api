@@ -1,0 +1,864 @@
+#!/usr/bin/ucode
+import { readfile, writefile, unlink, popen, stdin, glob } from 'fs';
+
+function sh_quote(s) {
+	return "'" + replace(s + '', "'", "'\\''") + "'";
+}
+
+function uci_get(key, def) {
+	let p = popen('uci -q get ' + sh_quote(key), 'r');
+	let v = p ? trim(p.read('all')) : '';
+	if (p) p.close();
+	return v != '' ? v : def;
+}
+
+function read_trim(path) {
+	let c = readfile(path);
+	return c != null ? trim(c) : '';
+}
+
+function read_json_safe(path) {
+	let c = readfile(path);
+	if (c == null || trim(c) == '') return null;
+	try {
+		return json(c);
+	} catch (e) {
+		return null;
+	}
+}
+
+function parse_query(qs) {
+	let out = {};
+	if (!qs) return out;
+	for (let pair in split(qs, '&')) {
+		let idx = index(pair, '=');
+		if (idx >= 0) {
+			out[substr(pair, 0, idx)] = substr(pair, idx + 1);
+		} else if (pair != '') {
+			out[pair] = '1';
+		}
+	}
+	return out;
+}
+
+function get_cpu_stat() {
+	let s = readfile('/proc/stat');
+	if (!s) return null;
+	let lines = split(s, '\n');
+	for (let line in lines) {
+		if (substr(line, 0, 4) == 'cpu ') {
+			let parts = filter(split(trim(substr(line, 4)), /\s+/), x => x != '');
+			let total = 0;
+			for (let p in parts) total += int(p);
+			let idle = (length(parts) >= 4 ? int(parts[3]) : 0) + (length(parts) >= 5 ? int(parts[4]) : 0);
+			return { total: total, idle: idle };
+		}
+	}
+	return null;
+}
+
+function get_mem_info() {
+	let s = readfile('/proc/meminfo');
+	let res = { total_kb: 0, free_kb: 0, avail_kb: 0, buffers_kb: 0, cached_kb: 0 };
+	if (!s) return res;
+	for (let line in split(s, '\n')) {
+		let m = match(line, /^(\w+):\s+(\d+)\s+kB/);
+		if (m) {
+			if (m[1] == 'MemTotal') res.total_kb = int(m[2]);
+			else if (m[1] == 'MemFree') res.free_kb = int(m[2]);
+			else if (m[1] == 'MemAvailable') res.avail_kb = int(m[2]);
+			else if (m[1] == 'Buffers') res.buffers_kb = int(m[2]);
+			else if (m[1] == 'Cached') res.cached_kb = int(m[2]);
+		}
+	}
+	return res;
+}
+
+function get_net_stats(ifaces) {
+	let out = {};
+	for (let ifc in ifaces) {
+		let rx = read_trim('/sys/class/net/' + ifc + '/statistics/rx_bytes');
+		let tx = read_trim('/sys/class/net/' + ifc + '/statistics/tx_bytes');
+		if (rx != '' || tx != '') {
+			out[ifc] = { rx_bytes: int(rx || 0), tx_bytes: int(tx || 0) };
+		}
+	}
+	return out;
+}
+
+function get_wifi_info(station_map) {
+	let list = [];
+	for (let ifc in ['ra0', 'rax0']) {
+		let p = popen('iwinfo ' + ifc + ' info 2>/dev/null', 'r');
+		if (!p) continue;
+		let raw = p.read('all');
+		p.close();
+		if (!raw || trim(raw) == '') continue;
+
+		let essid = '';
+		let channel = '';
+		let htmode = '';
+		let bitrate = '';
+		let txpower = '';
+		let m1 = match(raw, /ESSID:\s+"([^"]*)"/);
+		if (m1) essid = m1[1];
+		let m2 = match(raw, /Channel:\s+([^\n]+)/);
+		if (m2) {
+			let ch = m2[1];
+			let m_ht = match(ch, /^(.*)\s+HT Mode:\s+(\S+)/);
+			if (m_ht) {
+				channel = trim(m_ht[1]);
+				htmode = m_ht[2];
+			} else {
+				channel = trim(ch);
+			}
+		}
+		let m3 = match(raw, /Bit Rate:\s+([^\n]+)/);
+		if (m3) bitrate = trim(m3[1]);
+		let m4 = match(raw, /Tx-Power:\s+([^\n]+)/);
+		if (m4) txpower = trim(m4[1]);
+
+		let band_lbl = ifc == 'rax0' ? 'Wi-Fi 5G' : 'Wi-Fi 2.4G';
+		let ap = popen('iwinfo ' + ifc + ' assoclist 2>/dev/null', 'r');
+		let assoc_raw = ap ? ap.read('all') : '';
+		if (ap) ap.close();
+		let stations = 0;
+		for (let line in split(assoc_raw, '\n')) {
+			let ms = match(line, /^([0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5})/);
+			if (ms) {
+				stations++;
+				if (station_map) station_map[lc(ms[1])] = band_lbl;
+			}
+		}
+
+		push(list, {
+			iface: ifc,
+			band: ifc == 'rax0' ? '5 GHz' : '2.4 GHz',
+			essid: essid,
+			channel: channel,
+			htmode: htmode,
+			bitrate: bitrate,
+			txpower: txpower,
+			stations: stations
+		});
+	}
+	return list;
+}
+
+function get_blocked_devices() {
+	let map = {};
+	let list = [];
+	let pf = popen('uci -q show firewall', 'r');
+	let fraw = pf ? pf.read('all') : '';
+	if (pf) pf.close();
+	let rules = {};
+	for (let line in split(fraw, '\n')) {
+		let m = match(line, /^firewall\.(dashblk_[0-9a-f]+)\.(\w+)='([^']*)'/);
+		if (m) {
+			if (!rules[m[1]]) rules[m[1]] = {};
+			rules[m[1]][m[2]] = m[3];
+		}
+	}
+	for (let k in rules) {
+		let r = rules[k];
+		if (r.src_mac) {
+			let mac = lc(r.src_mac);
+			let note = '';
+			if (r.name) {
+				let mn = match(r.name, /^DashBlock\s+\S+\s*(.*)$/);
+				if (mn) note = trim(mn[1]);
+			}
+			let item = { mac: mac, note: note };
+			map[mac] = item;
+			push(list, item);
+		}
+	}
+	for (let ifc in ['default_MT7981_1_1', 'default_MT7981_1_2']) {
+		if (uci_get('wireless.' + ifc + '.macfilter', '') == 'deny') {
+			let ml = uci_get('wireless.' + ifc + '.maclist', '');
+			for (let m in split(ml, /\s+/)) {
+				let mac = lc(trim(m));
+				if (match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/) && !map[mac]) {
+					let item = { mac: mac, note: '' };
+					map[mac] = item;
+					push(list, item);
+				}
+			}
+		}
+	}
+	return { list: list, map: map };
+}
+
+function get_clients(station_map, blocked_map) {
+	let leases = readfile('/tmp/dhcp.leases') || '';
+	let by_mac = {};
+	let clients = [];
+	for (let line in split(leases, '\n')) {
+		let p = filter(split(trim(line), /\s+/), x => x != '');
+		if (length(p) >= 4) {
+			let mac = lc(p[1]);
+			let item = {
+				mac: mac,
+				ip: p[2],
+				hostname: p[3] == '*' ? 'Unknown' : p[3],
+				state: 'DHCP',
+				conn: (station_map && station_map[mac]) ? station_map[mac] : 'LAN',
+				blocked: !!(blocked_map && blocked_map[mac])
+			};
+			by_mac[mac] = item;
+			push(clients, item);
+		}
+	}
+
+	let np = popen('ip neigh show dev br-lan 2>/dev/null', 'r');
+	if (np) {
+		let nraw = np.read('all');
+		np.close();
+		for (let line in split(nraw, '\n')) {
+			let m = match(line, /^(\S+)\s+lladdr\s+([0-9a-fA-F:]+)\s+(\S+)/);
+			if (m) {
+				let mac = lc(m[2]);
+				if (by_mac[mac]) {
+					by_mac[mac].state = m[3];
+				} else if (m[3] != 'FAILED') {
+					let item = {
+						mac: mac,
+						ip: m[1],
+						hostname: 'Static/ARP',
+						state: m[3],
+						conn: (station_map && station_map[mac]) ? station_map[mac] : 'LAN',
+						blocked: !!(blocked_map && blocked_map[mac])
+					};
+					by_mac[mac] = item;
+					push(clients, item);
+				}
+			}
+		}
+	}
+
+	if (station_map) {
+		for (let mac in station_map) {
+			if (!by_mac[mac]) {
+				push(clients, {
+					mac: mac,
+					ip: '-',
+					hostname: 'Wi-Fi Client',
+					state: 'ASSOC',
+					conn: station_map[mac],
+					blocked: !!(blocked_map && blocked_map[mac])
+				});
+			}
+		}
+	}
+	return clients;
+}
+
+let qs = parse_query(getenv('QUERY_STRING'));
+let action = qs.action || 'status';
+
+printf("Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n");
+
+if (action == 'ping') {
+	let host = qs.host || '1.1.1.1';
+	if (!match(host, /^[a-zA-Z0-9.-]{1,64}$/)) {
+		printf("%J\n", { ok: false, error: 'Invalid host' });
+		exit(0);
+	}
+	let p = popen('ping -c 3 -W 2 ' + host + ' 2>&1', 'r');
+	let out = p ? p.read('all') : '';
+	if (p) p.close();
+	let loss = '';
+	let avg_ms = '';
+	let ml = match(out, /(\d+)% packet loss/);
+	if (ml) loss = ml[1] + '%';
+	let ma = match(out, /= *([0-9.]+)\/([0-9.]+)\/([0-9.]+)/);
+	if (ma) avg_ms = ma[2];
+	printf("%J\n", { ok: true, host: host, loss: loss, avg_ms: avg_ms, output: trim(out) });
+	exit(0);
+}
+
+if (action == 'sms_list') {
+	let port = uci_get('5gmodem.sms.readport', '/dev/ttyUSB1');
+	let storage = uci_get('5gmodem.sms.storage', 'ME');
+	let pr = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' -j recv 2>&1', 'r');
+	let raw = pr ? pr.read('all') : '';
+	if (pr) pr.close();
+	let ps = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' status 2>&1', 'r');
+	let st = ps ? trim(ps.read('all')) : '';
+	if (ps) ps.close();
+	let msgs = [];
+	try {
+		let parsed = json(raw);
+		if (parsed && type(parsed.msg) == 'array') msgs = parsed.msg;
+	} catch (e) {}
+	printf("%J\n", { ok: true, port: port, storage: storage, status: st, msg: msgs });
+	exit(0);
+}
+
+if (action == 'sms_send') {
+	let body = stdin.read('all') || '';
+	let data = null;
+	try { data = json(body); } catch (e) {}
+	let to = data && data.to ? trim(data.to) : '';
+	let text = data && data.text ? trim(data.text) : '';
+	if (!match(to, /^[+0-9*#]{2,20}$/)) {
+		printf("%J\n", { ok: false, error: 'Số điện thoại không hợp lệ' });
+		exit(0);
+	}
+	if (text == '' || length(text) > 600) {
+		printf("%J\n", { ok: false, error: 'Nội dung tin nhắn trống hoặc quá dài (tối đa 600 ký tự)' });
+		exit(0);
+	}
+	let port = uci_get('5gmodem.sms.sendport', '/dev/ttyUSB3');
+	let cmd = 'sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
+	let p = popen(cmd, 'r');
+	let out = p ? trim(p.read('all')) : '';
+	let rc = p ? p.close() : 1;
+	printf("%J\n", { ok: rc == 0, output: out });
+	exit(0);
+}
+
+if (action == 'sms_delete') {
+	let idx = qs.index || '';
+	if (idx != 'all' && !match(idx, /^[0-9]{1,5}$/)) {
+		printf("%J\n", { ok: false, error: 'Invalid index' });
+		exit(0);
+	}
+	let port = uci_get('5gmodem.sms.readport', '/dev/ttyUSB1');
+	let storage = uci_get('5gmodem.sms.storage', 'ME');
+	let cmd = 'sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' delete ' + sh_quote(idx) + ' 2>&1';
+	let p = popen(cmd, 'r');
+	let out = p ? trim(p.read('all')) : '';
+	let rc = p ? p.close() : 1;
+	printf("%J\n", { ok: rc == 0, output: out });
+	exit(0);
+}
+
+if (action == 'wifi_get') {
+	let bands = {};
+	for (let b in [['2g', 'MT7981_1_1'], ['5g', 'MT7981_1_2']]) {
+		let dev = b[1];
+		let ifc = 'default_' + dev;
+		bands[b[0]] = {
+			disabled: uci_get('wireless.' + ifc + '.disabled', '0') == '1',
+			ssid: uci_get('wireless.' + ifc + '.ssid', ''),
+			encryption: uci_get('wireless.' + ifc + '.encryption', 'none'),
+			key: uci_get('wireless.' + ifc + '.key', ''),
+			hidden: uci_get('wireless.' + ifc + '.hidden', '0') == '1',
+			channel: uci_get('wireless.' + dev + '.channel', 'auto'),
+			htmode: uci_get('wireless.' + dev + '.htmode', b[0] == '5g' ? 'HE160' : 'HE40'),
+			txpower: uci_get('wireless.' + dev + '.txpower', '100')
+		};
+	}
+	printf("%J\n", { ok: true, wifi: bands });
+	exit(0);
+}
+
+if (action == 'wifi_save') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	let items = [];
+	if (d && type(d.items) == 'array' && length(d.items) > 0) {
+		items = d.items;
+	} else if (d && (d.band == '2g' || d.band == '5g')) {
+		items = [d];
+	} else {
+		printf("%J\n", { ok: false, error: 'Dữ liệu Wi-Fi không hợp lệ' });
+		exit(0);
+	}
+
+	let cmds = [];
+	for (let it in items) {
+		if (!it || (it.band != '2g' && it.band != '5g')) {
+			printf("%J\n", { ok: false, error: 'Băng tần không hợp lệ' });
+			exit(0);
+		}
+		let lbl = it.band == '5g' ? '5G' : '2.4G';
+		let ssid = it.ssid ? trim(it.ssid + '') : '';
+		if (length(ssid) < 1 || length(ssid) > 32 || index(ssid, '\r') >= 0 || index(ssid, '\n') >= 0) {
+			printf("%J\n", { ok: false, error: 'Tên Wi-Fi ' + lbl + ' (SSID) phải từ 1 đến 32 ký tự' });
+			exit(0);
+		}
+		let enc = it.encryption || 'none';
+		if (index(['none', 'psk2', 'psk-mixed', 'sae-mixed', 'sae'], enc) < 0) {
+			printf("%J\n", { ok: false, error: 'Chế độ bảo mật ' + lbl + ' không hợp lệ' });
+			exit(0);
+		}
+		let key = it.key != null ? (it.key + '') : '';
+		if (enc != 'none' && (length(key) < 8 || length(key) > 63 || index(key, '\r') >= 0 || index(key, '\n') >= 0)) {
+			printf("%J\n", { ok: false, error: 'Mật khẩu Wi-Fi ' + lbl + ' phải từ 8 đến 63 ký tự' });
+			exit(0);
+		}
+		let ch = it.channel ? (it.channel + '') : 'auto';
+		if (ch != 'auto' && !match(ch, /^[0-9]{1,3}$/)) {
+			printf("%J\n", { ok: false, error: 'Kênh ' + lbl + ' không hợp lệ' });
+			exit(0);
+		}
+		let ht = it.htmode ? (it.htmode + '') : (it.band == '5g' ? 'HE160' : 'HE40');
+		if (index(['HT20', 'HT40', 'HE20', 'HE40', 'VHT80', 'VHT160', 'HE80', 'HE160'], ht) < 0) {
+			printf("%J\n", { ok: false, error: 'Độ rộng kênh ' + lbl + ' không hợp lệ' });
+			exit(0);
+		}
+
+		let dev = it.band == '5g' ? 'MT7981_1_2' : 'MT7981_1_1';
+		let ifc = 'default_' + dev;
+		let dis = it.disabled ? '1' : '0';
+		let hid = it.hidden ? '1' : '0';
+
+		let c = 'uci set wireless.' + dev + '.channel=' + sh_quote(ch)
+			+ ' && uci set wireless.' + dev + '.htmode=' + sh_quote(ht)
+			+ ' && uci set wireless.' + ifc + '.disabled=' + sh_quote(dis)
+			+ ' && uci set wireless.' + ifc + '.ssid=' + sh_quote(ssid)
+			+ ' && uci set wireless.' + ifc + '.encryption=' + sh_quote(enc)
+			+ ' && uci set wireless.' + ifc + '.hidden=' + sh_quote(hid);
+		if (enc != 'none') {
+			c += ' && uci set wireless.' + ifc + '.key=' + sh_quote(key);
+		}
+		push(cmds, c);
+	}
+
+	let cmd = join(' && ', cmds) + ' && uci commit wireless && (sleep 1; /sbin/wifi reload </dev/null >/dev/null 2>&1) &';
+	let p = popen(cmd, 'r');
+	if (p) p.close();
+	printf("%J\n", { ok: true });
+	exit(0);
+}
+
+if (action == 'client_block' || action == 'client_unblock') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	let mac = d && d.mac ? lc(trim(d.mac + '')) : '';
+	if (!match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/)) {
+		printf("%J\n", { ok: false, error: 'Địa chỉ MAC không hợp lệ (VD: aa:bb:cc:dd:ee:ff)' });
+		exit(0);
+	}
+	let hex = replace(mac, ':', '');
+	let rule = 'dashblk_' + hex;
+
+	if (action == 'client_block') {
+		let note = d && d.note ? trim(replace(d.note + '', /[\r\n'"]/g, '')) : '';
+		if (length(note) > 36) note = substr(note, 0, 36);
+		let rname = 'DashBlock ' + mac + (note != '' ? ' ' + note : '');
+		let cmd = 'uci set firewall.' + rule + '=rule'
+			+ ' && uci set firewall.' + rule + '.name=' + sh_quote(rname)
+			+ ' && uci set firewall.' + rule + '.src=lan'
+			+ ' && uci set firewall.' + rule + '.dest=wan'
+			+ ' && uci set firewall.' + rule + '.src_mac=' + sh_quote(mac)
+			+ ' && uci set firewall.' + rule + '.target=REJECT'
+			+ ' && uci commit firewall'
+			+ ' && /etc/init.d/firewall reload >/dev/null 2>&1'
+			+ ' && for ifc in default_MT7981_1_1 default_MT7981_1_2; do'
+			+ ' uci set wireless.$ifc.macfilter=deny;'
+			+ ' uci -q del_list wireless.$ifc.maclist=' + sh_quote(mac) + ';'
+			+ ' uci add_list wireless.$ifc.maclist=' + sh_quote(mac) + ';'
+			+ ' done && uci commit wireless'
+			+ ' && for w in ra0 rax0; do'
+			+ ' iwpriv $w set AccessPolicy=2 >/dev/null 2>&1;'
+			+ ' iwpriv $w set ACLAddEntry=' + sh_quote(mac) + ' >/dev/null 2>&1;'
+			+ ' iwpriv $w set DisConnectSta=' + sh_quote(mac) + ' >/dev/null 2>&1;'
+			+ ' done';
+		let p = popen(cmd, 'r');
+		if (p) p.close();
+		printf("%J\n", { ok: true, mac: mac, blocked: true });
+		exit(0);
+	} else {
+		let cmd = 'uci -q delete firewall.' + rule
+			+ ' && uci commit firewall'
+			+ ' && /etc/init.d/firewall reload >/dev/null 2>&1'
+			+ ' && for ifc in default_MT7981_1_1 default_MT7981_1_2; do'
+			+ ' uci -q del_list wireless.$ifc.maclist=' + sh_quote(mac) + ';'
+			+ ' if [ -z "$(uci -q get wireless.$ifc.maclist)" ]; then uci -q delete wireless.$ifc.macfilter; fi;'
+			+ ' done && uci commit wireless'
+			+ ' && for w in ra0 rax0; do'
+			+ ' iwpriv $w set ACLDelEntry=' + sh_quote(mac) + ' >/dev/null 2>&1;'
+			+ ' done'
+			+ ' && if [ -z "$(uci -q get wireless.default_MT7981_1_1.maclist)" ]; then'
+			+ ' for w in ra0 rax0; do iwpriv $w set AccessPolicy=0 >/dev/null 2>&1; iwpriv $w set ACLClearAll=1 >/dev/null 2>&1; done;'
+			+ ' fi';
+		let p = popen(cmd, 'r');
+		if (p) p.close();
+		printf("%J\n", { ok: true, mac: mac, blocked: false });
+		exit(0);
+	}
+}
+
+function get_global_ttl_status() {
+	let nft_cfg = readfile('/etc/nftables.d/99-global-ttl.nft') || '';
+	let val = '';
+	let m = match(nft_cfg, /ip ttl set ([0-9]+)/);
+	if (m) val = m[1];
+	else val = uci_get('5gmodem.@5gmodem[0].ttl4out', '');
+
+	let def4 = read_trim('/proc/sys/net/ipv4/ip_default_ttl') || '64';
+	let hits = 0;
+	let ph = popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin nft list chain inet fw4 mangle_postrouting 2>/dev/null', 'r');
+	let hraw = ph ? ph.read('all') : '';
+	if (ph) ph.close();
+	for (let line in split(hraw, '\n')) {
+		if (index(line, 'DashTTL Global') >= 0) {
+			let mp = match(line, /packets ([0-9]+)/);
+			if (mp) hits += int(mp[1]);
+		}
+	}
+	return { val: val, def4: def4, hits: hits, active: val != '' };
+}
+
+if (action == 'ttl_get') {
+	let ttl = get_global_ttl_status();
+	let at_port = uci_get('5gmodem.@5gmodem[0].at_port', '/dev/ttyUSB1');
+	let ports = [];
+	let mods = read_json_safe('/tmp/5gmodem/listmodems.cache');
+	if (type(mods) == 'array' && length(mods) > 0 && type(mods[0].tty) == 'array') {
+		ports = mods[0].tty;
+	} else {
+		ports = ['/dev/ttyUSB1', '/dev/ttyUSB2', '/dev/ttyUSB3'];
+	}
+	printf("%J\n", { ok: true, ttl: ttl, at_port: at_port, ports: ports });
+	exit(0);
+}
+
+if (action == 'ttl_set') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	let v = (d && d.ttl != null) ? trim(d.ttl + '') : '';
+	if (v == '0') v = '';
+	if (v != '') {
+		if (!match(v, /^[0-9]{1,3}$/) || int(v) < 1 || int(v) > 255) {
+			printf("%J\n", { ok: false, error: 'Giá trị TTL phải từ 1 đến 255 (hoặc để trống để tắt)' });
+			exit(0);
+		}
+		let nft_rules = 'chain mangle_postrouting {\n'
+			+ '\toifname != "lo" meta nfproto ipv4 counter ip ttl set ' + v + ' comment "DashTTL Global IPv4"\n'
+			+ '\toifname != "lo" meta nfproto ipv6 meta l4proto != ipv6-icmp counter ip6 hoplimit set ' + v + ' comment "DashTTL Global IPv6"\n'
+			+ '}\n';
+		writefile('/etc/nftables.d/99-global-ttl.nft', nft_rules);
+		let sys_cfg = 'net.ipv4.ip_default_ttl=' + v + '\n'
+			+ 'net.ipv6.conf.all.hop_limit=' + v + '\n'
+			+ 'net.ipv6.conf.default.hop_limit=' + v + '\n';
+		writefile('/etc/sysctl.d/99-global-ttl.conf', sys_cfg);
+
+		let cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin;'
+			+ ' sysctl -w net.ipv4.ip_default_ttl=' + v + ' net.ipv6.conf.all.hop_limit=' + v + ' net.ipv6.conf.default.hop_limit=' + v + ' >/dev/null 2>&1;'
+			+ ' fw4 reload >/dev/null 2>&1;'
+			+ ' /usr/share/5gmodem/ttl.sh set "" ' + sh_quote(v) + ' "" ' + sh_quote(v) + ' >/dev/null 2>&1';
+		let p = popen(cmd, 'r');
+		if (p) p.close();
+	} else {
+		unlink('/etc/nftables.d/99-global-ttl.nft');
+		unlink('/etc/sysctl.d/99-global-ttl.conf');
+		let cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin;'
+			+ ' sysctl -w net.ipv4.ip_default_ttl=64 net.ipv6.conf.all.hop_limit=64 net.ipv6.conf.default.hop_limit=64 >/dev/null 2>&1;'
+			+ ' fw4 reload >/dev/null 2>&1;'
+			+ ' /usr/share/5gmodem/ttl.sh set "" "" "" "" >/dev/null 2>&1';
+		let p = popen(cmd, 'r');
+		if (p) p.close();
+	}
+
+	printf("%J\n", { ok: true, ttl: get_global_ttl_status() });
+	exit(0);
+}
+
+if (action == 'at_send') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	let port = (d && d.port) ? trim(d.port + '') : uci_get('5gmodem.@5gmodem[0].at_port', '/dev/ttyUSB1');
+	let cmd_in = (d && d.cmd) ? trim(d.cmd + '') : '';
+	if (!match(port, /^\/dev\/tty[A-Za-z0-9]+$/)) {
+		printf("%J\n", { ok: false, error: 'Cổng AT không hợp lệ' });
+		exit(0);
+	}
+	if (cmd_in == '' || length(cmd_in) > 200 || index(cmd_in, '\r') >= 0 || index(cmd_in, '\n') >= 0) {
+		printf("%J\n", { ok: false, error: 'Lệnh AT không hợp lệ' });
+		exit(0);
+	}
+	if (!match(uc(cmd_in), /^AT/)) {
+		cmd_in = 'AT' + cmd_in;
+	}
+	let p = popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/atcmd.sh ' + sh_quote(port) + ' ' + sh_quote(cmd_in) + ' 10 2>&1', 'r');
+	let out = p ? trim(p.read('all')) : '';
+	let rc = p ? p.close() : 1;
+	printf("%J\n", { ok: rc == 0, port: port, cmd: cmd_in, output: out != '' ? out : (rc == 0 ? 'OK' : 'ERROR') });
+	exit(0);
+}
+
+function query_imei(port) {
+	let p = popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/atcmd.sh ' + sh_quote(port) + ' "AT+CGSN" 5 2>&1', 'r');
+	let out = p ? trim(p.read('all')) : '';
+	if (p) p.close();
+	let m = match(out, /([0-9]{15})/);
+	return m ? m[1] : '';
+}
+
+if (action == 'imei_get') {
+	let port = qs.port ? trim(qs.port + '') : uci_get('5gmodem.@5gmodem[0].at_port', '/dev/ttyUSB1');
+	if (!match(port, /^\/dev\/tty[A-Za-z0-9]+$/)) port = '/dev/ttyUSB1';
+	let imei = query_imei(port);
+	printf("%J\n", { ok: imei != '', port: port, imei: imei });
+	exit(0);
+}
+
+if (action == 'imei_set') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	let port = (d && d.port) ? trim(d.port + '') : uci_get('5gmodem.@5gmodem[0].at_port', '/dev/ttyUSB1');
+	let imei = (d && d.imei) ? trim(d.imei + '') : '';
+	let method = (d && d.method) ? trim(d.method + '') : 'auto';
+	let reboot = !!(d && d.reboot);
+
+	if (!match(port, /^\/dev\/tty[A-Za-z0-9]+$/)) {
+		printf("%J\n", { ok: false, error: 'Cổng AT không hợp lệ' });
+		exit(0);
+	}
+	if (!match(imei, /^[0-9]{15}$/)) {
+		printf("%J\n", { ok: false, error: 'IMEI phải gồm đúng 15 chữ số' });
+		exit(0);
+	}
+
+	let cmd_list = [];
+	if (method == 'egmrext') push(cmd_list, 'AT+EGMREXT=1,7,"' + imei + '"');
+	else if (method == 'egmr') push(cmd_list, 'AT+EGMR=1,7,"' + imei + '"');
+	else if (method == 'gtsn') push(cmd_list, 'AT+GTSN=1,7,"' + imei + '"');
+	else if (method == 'lctsn') push(cmd_list, 'AT+LCTSN=1,7,"' + imei + '"');
+	else {
+		push(cmd_list, 'AT+EGMREXT=1,7,"' + imei + '"');
+		push(cmd_list, 'AT+EGMR=1,7,"' + imei + '"');
+		push(cmd_list, 'AT+GTSN=1,7,"' + imei + '"');
+	}
+
+	let ok = false;
+	let used_cmd = '';
+	let last_out = '';
+	for (let c in cmd_list) {
+		used_cmd = c;
+		let p = popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/atcmd.sh ' + sh_quote(port) + ' ' + sh_quote(c) + ' 8 2>&1', 'r');
+		let out = p ? trim(p.read('all')) : '';
+		let rc = p ? p.close() : 1;
+		last_out = out;
+		if (rc == 0 && !match(uc(out), /ERROR|CME ERROR/)) {
+			ok = true;
+			break;
+		}
+	}
+
+	let cur_imei = query_imei(port);
+	if (ok && reboot) {
+		let rp = popen('(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/atcmd.sh ' + sh_quote(port) + ' "AT+CFUN=1,1" 8) </dev/null >/dev/null 2>&1 &', 'r');
+		if (rp) rp.close();
+	}
+
+	printf("%J\n", {
+		ok: ok,
+		port: port,
+		cmd: used_cmd,
+		output: last_out != '' ? last_out : (ok ? 'OK' : 'ERROR'),
+		imei: cur_imei || imei,
+		rebooting: ok && reboot
+	});
+	exit(0);
+}
+
+function get_watchdog_cfg() {
+	let c = read_json_safe('/etc/dash-watchdog.json');
+	if (!c || type(c) != 'object') {
+		return {
+			enabled: true,
+			timeout_min: 5,
+			interval_sec: 30,
+			hosts: '1.1.1.1 8.8.8.8',
+			startup_delay_sec: 120,
+			action: 'reboot'
+		};
+	}
+	return {
+		enabled: c.enabled !== false && c.enabled !== 0 && c.enabled !== '0',
+		timeout_min: c.timeout_min != null ? int(c.timeout_min) : 5,
+		interval_sec: c.interval_sec != null ? int(c.interval_sec) : 30,
+		hosts: c.hosts ? trim(c.hosts + '') : '1.1.1.1 8.8.8.8',
+		startup_delay_sec: c.startup_delay_sec != null ? int(c.startup_delay_sec) : 120,
+		action: c.action == 'reset_card' ? 'reset_card' : 'reboot'
+	};
+}
+
+if (action == 'watchdog_get') {
+	let cfg = get_watchdog_cfg();
+	let st = read_json_safe('/tmp/dash_watchdog_state.json') || {
+		running: false,
+		status: cfg.enabled ? 'starting' : 'disabled',
+		last_check: 0,
+		last_ok: 0,
+		last_ms: null,
+		last_host: '',
+		fail_sec: 0,
+		limit_sec: cfg.timeout_min * 60
+	};
+	let log = read_trim('/tmp/dash_watchdog.log');
+	printf("%J\n", { ok: true, config: cfg, state: st, log: log });
+	exit(0);
+}
+
+if (action == 'watchdog_save') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	if (!d || type(d) != 'object') {
+		printf("%J\n", { ok: false, error: 'Dữ liệu không hợp lệ' });
+		exit(0);
+	}
+	let enabled = !!(d.enabled);
+	let timeout_min = int(d.timeout_min || 5);
+	if (timeout_min < 1 || timeout_min > 1440) {
+		printf("%J\n", { ok: false, error: 'Thời gian mất mạng phải từ 1 đến 1440 phút' });
+		exit(0);
+	}
+	let interval_sec = int(d.interval_sec || 30);
+	if (interval_sec < 10 || interval_sec > 300) {
+		printf("%J\n", { ok: false, error: 'Chu kỳ ping phải từ 10 đến 300 giây' });
+		exit(0);
+	}
+	let startup_delay_sec = int(d.startup_delay_sec != null ? d.startup_delay_sec : 120);
+	if (startup_delay_sec < 0 || startup_delay_sec > 600) {
+		printf("%J\n", { ok: false, error: 'Thời gian chờ sau khởi động phải từ 0 đến 600 giây' });
+		exit(0);
+	}
+	let hosts = trim(replace((d.hosts || '1.1.1.1 8.8.8.8') + '', /[,;\r\n]+/g, ' '));
+	if (!match(hosts, /^[a-zA-Z0-9.\- ]{1,128}$/)) {
+		printf("%J\n", { ok: false, error: 'Danh sách host/IP không hợp lệ' });
+		exit(0);
+	}
+	let act = d.action == 'reset_card' ? 'reset_card' : 'reboot';
+	let cfg = {
+		enabled: enabled,
+		timeout_min: timeout_min,
+		interval_sec: interval_sec,
+		hosts: hosts,
+		startup_delay_sec: startup_delay_sec,
+		action: act
+	};
+	writefile('/etc/dash-watchdog.json', sprintf("%J\n", cfg));
+	let cmd = '/etc/init.d/dash-watchdog enable >/dev/null 2>&1; /etc/init.d/dash-watchdog restart </dev/null >/dev/null 2>&1 &';
+	let p = popen(cmd, 'r');
+	if (p) p.close();
+	printf("%J\n", { ok: true, config: cfg });
+	exit(0);
+}
+
+if (action == 'watchdog_clear_log') {
+	writefile('/tmp/dash_watchdog.log', '');
+	printf("%J\n", { ok: true });
+	exit(0);
+}
+
+if (action == 'theme_save') {
+	let body = stdin.read('all') || '';
+	if (length(body) > 2048) {
+		printf("%J\n", { ok: false, error: 'Payload too large' });
+		exit(0);
+	}
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	if (!d || type(d) != 'object') {
+		printf("%J\n", { ok: false, error: 'Invalid JSON' });
+		exit(0);
+	}
+	let clean = {
+		id: d.id ? (d.id + '') : 'anime',
+		mode: d.mode == 'light' ? 'light' : 'dark',
+		accent: d.accent ? (d.accent + '') : '',
+		bg: d.bg ? (d.bg + '') : '',
+		card: d.card ? (d.card + '') : '',
+		text: d.text ? (d.text + '') : '',
+		alpha: d.alpha != null ? int(d.alpha) : 72,
+		fx: d.fx !== false,
+		rev: time()
+	};
+	writefile('/etc/dashboard-theme.json', sprintf("%J\n", clean));
+	printf("%J\n", { ok: true, theme: clean });
+	exit(0);
+}
+
+let uptime_parts = split(read_trim('/proc/uptime'), /\s+/);
+let load_parts = split(read_trim('/proc/loadavg'), /\s+/);
+let temp_raw = read_trim('/sys/class/thermal/thermal_zone0/temp');
+let model = read_trim('/tmp/sysinfo/model') || 'ZX7981PD';
+let hostname = read_trim('/proc/sys/kernel/hostname') || 'ImmortalWrt';
+
+let station_map = {};
+let wifi_info = get_wifi_info(station_map);
+let blk = get_blocked_devices();
+
+let modem_metrics = read_json_safe('/tmp/5gmodem/metrics_2_1_.json');
+if (!modem_metrics) {
+	for (let p in (glob('/tmp/5gmodem/metrics_*.json') || [])) {
+		modem_metrics = read_json_safe(p);
+		if (modem_metrics) break;
+	}
+}
+
+function get_live_ping() {
+	let now = time();
+	let cached = read_json_safe('/tmp/dash_ping.json');
+	let need_refresh = !cached || !cached.ts || (now - int(cached.ts)) >= 5;
+	if (need_refresh) {
+		let lock_ts = int(read_trim('/tmp/dash_ping.lock') || 0);
+		if (!lock_ts || (now - lock_ts) >= 5) {
+			writefile('/tmp/dash_ping.lock', now + '\n');
+			let cmd = '( '
+				+ 'h="1.1.1.1"; '
+				+ 'out=$(ping -A -c 4 -W 2 -w 3 "$h" 2>/dev/null); '
+				+ 'if ! printf "%s" "$out" | grep -q "time="; then '
+				+ '  h="8.8.8.8"; out=$(ping -A -c 4 -W 2 -w 3 "$h" 2>/dev/null); '
+				+ 'fi; '
+				+ 'ms=$(printf "%s\\n" "$out" | awk \'/time=[0-9.]+/{'
+				+ '  for(i=1;i<=NF;i++) if($i ~ /^time=/){ sub(/^time=/,"",$i); a[++n]=$i+0 }'
+				+ '} END {'
+				+ '  if(n==0) exit 1;'
+				+ '  s=(n>1?2:1); m=0;'
+				+ '  for(i=s;i<=n;i++) b[++m]=a[i];'
+				+ '  for(i=1;i<=m;i++) for(j=i+1;j<=m;j++) if(b[i]>b[j]){ t=b[i]; b[i]=b[j]; b[j]=t }'
+				+ '  printf "%.0f", b[int((m+1)/2)]'
+				+ '}\'); '
+				+ 'ts=$(date +%s); '
+				+ 'if [ -n "$ms" ]; then '
+				+ '  printf "{\\"ts\\":%s,\\"ms\\":%s,\\"host\\":\\"%s\\"}\\n" "$ts" "$ms" "$h" > /tmp/dash_ping.json.tmp && mv /tmp/dash_ping.json.tmp /tmp/dash_ping.json; '
+				+ 'else '
+				+ '  printf "{\\"ts\\":%s,\\"ms\\":null,\\"host\\":\\"%s\\"}\\n" "$ts" "$h" > /tmp/dash_ping.json.tmp && mv /tmp/dash_ping.json.tmp /tmp/dash_ping.json; '
+				+ 'fi; '
+				+ 'rm -f /tmp/dash_ping.lock '
+				+ ') </dev/null >/dev/null 2>&1 &';
+			let p = popen(cmd, 'r');
+			if (p) p.close();
+		}
+	}
+	if (cached && cached.ts && (now - int(cached.ts)) <= 30) return cached;
+	return null;
+}
+
+let payload = {
+	ts: time(),
+	caller_ip: getenv('REMOTE_ADDR') || '',
+	sys: {
+		hostname: hostname,
+		model: model,
+		uptime_sec: length(uptime_parts) > 0 ? int(uptime_parts[0]) : 0,
+		load: length(load_parts) >= 3 ? [load_parts[0], load_parts[1], load_parts[2]] : [],
+		cpu: get_cpu_stat(),
+		mem: get_mem_info(),
+		temp_c: temp_raw != '' ? (int(temp_raw) / 1000.0) : null
+	},
+	modem: modem_metrics,
+	tele: read_json_safe('/tmp/5gmodem/tele.json'),
+	ping: get_live_ping(),
+	extip: read_json_safe('/tmp/5gmodem/extip_modem.json'),
+	net: get_net_stats(['eth2', 'br-lan', 'ra0', 'rax0']),
+	wifi: wifi_info,
+	clients: get_clients(station_map, blk.map),
+	blocked: blk.list,
+	theme: read_json_safe('/etc/dashboard-theme.json')
+};
+
+printf("%J\n", payload);
