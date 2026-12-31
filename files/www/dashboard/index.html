@@ -1051,45 +1051,24 @@
           </div>
         </div>
         <div class="f-grid">
-          <div class="sub num" id="tsInfo">Đang tải trạng thái Tailscale...</div>
-          <div id="tsAuthBox" style="display:none">
-            <a class="btn btn-pri" id="tsAuthLink" href="#" target="_blank" style="width:100%;justify-content:center">🔗 Bấm để đăng nhập Tailscale ↗</a>
-          </div>
           <div class="f-row2">
             <div>
               <label class="lbl">Tên thiết bị (Hostname)</label>
-              <input type="text" id="ts_host" placeholder="VD: ZX7981PD" autocapitalize="off" spellcheck="false" />
+              <input type="text" id="ts_host" placeholder="VD: ZX7981PD" autocapitalize="off" autocomplete="off" spellcheck="false" />
             </div>
             <div>
-              <label class="lbl">Cổng UDP</label>
+              <label class="lbl">Cổng UDP (Port)</label>
               <input type="number" id="ts_port" min="1" max="65535" value="41641" />
             </div>
           </div>
-          <div class="f-row2">
-            <div>
-              <label class="lbl">Quảng bá Subnet (Routes)</label>
-              <input type="text" id="ts_routes" placeholder="VD: 192.168.6.0/24" autocapitalize="off" spellcheck="false" />
+          <div class="sub num" id="tsInfo">Tailscale đang tắt.</div>
+          <div id="tsAuthBox" style="display:none;background:var(--card2);border:1px solid rgba(var(--accent-rgb),0.4);border-radius:12px;padding:10px">
+            <div class="lbl" style="margin-bottom:6px;color:var(--cyan)">Link đăng nhập Tailscale</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <input type="text" id="tsAuthUrlInput" readonly style="flex:1;min-width:160px;font-size:0.78rem" />
+              <button type="button" onclick="copyTsLink()">Copy</button>
+              <a class="btn btn-pri" id="tsAuthLink" href="#" target="_blank" style="padding:7px 12px;font-size:0.78rem">Đăng nhập ↗</a>
             </div>
-            <div>
-              <label class="lbl">Dùng Exit Node (IP)</label>
-              <input type="text" id="ts_exit" placeholder="Để trống nếu không dùng" autocapitalize="off" spellcheck="false" />
-            </div>
-          </div>
-          <div>
-            <label class="lbl">Login Server (để trống = Tailscale chính chủ)</label>
-            <input type="text" id="ts_server" placeholder="https://headscale.example.com" autocapitalize="off" spellcheck="false" />
-          </div>
-          <div>
-            <label class="lbl">Auth Key (tùy chọn, tự đăng nhập)</label>
-            <div style="display:flex;gap:6px">
-              <input type="password" id="ts_key" placeholder="tskey-auth-..." autocapitalize="off" spellcheck="false" />
-              <button type="button" onclick="toggleEye('ts_key')">Hiện</button>
-            </div>
-          </div>
-          <div style="display:flex;gap:14px;flex-wrap:wrap">
-            <label class="chk"><input type="checkbox" id="ts_dns" checked /> Accept DNS</label>
-            <label class="chk"><input type="checkbox" id="ts_acc_routes" /> Accept Routes</label>
-            <label class="chk"><input type="checkbox" id="ts_adv_exit" /> Làm Exit Node</label>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
             <button type="button" class="btn-del" id="tsLogoutBtn" onclick="logoutTs()">Đăng xuất</button>
@@ -2289,25 +2268,21 @@ async function loadServices(fillForm) {
       $('ts_en').checked = !!ts.enabled;
       $('ts_port').value = ts.port || '41641';
       $('ts_host').value = ts.hostname || '';
-      $('ts_routes').value = ts.advertise_routes || '';
-      $('ts_exit').value = ts.exit_node || '';
-      $('ts_server').value = ts.login_server || '';
-      $('ts_key').value = ts.authkey || '';
-      $('ts_dns').checked = ts.accept_dns !== false;
-      $('ts_acc_routes').checked = !!ts.accept_routes;
-      $('ts_adv_exit').checked = !!ts.advertise_exit_node;
     }
 
     if (ts.running && ts.ip) {
       $('tsInfo').textContent = `IP Tailscale: ${ts.ip}${ts.tailnet ? ' • ' + ts.tailnet : ''}${ts.dnsname ? ' (' + ts.dnsname.replace(/\.$/, '') + ')' : ''}`;
+    } else if (ts.running && ts.auth_url) {
+      $('tsInfo').textContent = 'Chờ xác thực tài khoản Tailscale — bấm link bên dưới để đăng nhập.';
     } else if (ts.running) {
-      $('tsInfo').textContent = `Trạng thái: ${ts.state || 'Đang khởi chạy'}`;
+      $('tsInfo').textContent = 'Đang khởi chạy Tailscale và lấy link đăng nhập...';
     } else {
       $('tsInfo').textContent = 'Tailscale đang tắt.';
     }
 
     if (ts.auth_url) {
       $('tsAuthLink').href = ts.auth_url;
+      $('tsAuthUrlInput').value = ts.auth_url;
       $('tsAuthBox').style.display = 'block';
     } else {
       $('tsAuthBox').style.display = 'none';
@@ -2342,29 +2317,35 @@ async function saveAgh() {
 }
 window.saveAgh = saveAgh;
 
+function copyTsLink() {
+  const el = $('tsAuthUrlInput');
+  if (!el || !el.value) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(el.value).then(() => { $('tsMsg').textContent = 'Đã copy link đăng nhập!'; }).catch(() => {});
+  } else {
+    el.select(); document.execCommand('copy');
+    $('tsMsg').textContent = 'Đã copy link đăng nhập!';
+  }
+}
+window.copyTsLink = copyTsLink;
+
 async function saveTs() {
   $('tsSaveBtn').disabled = true;
-  $('tsMsg').textContent = 'Đang lưu...';
+  const en = $('ts_en').checked;
+  $('tsMsg').textContent = en ? 'Đang lưu & lấy link đăng nhập...' : 'Đang tắt Tailscale...';
   try {
     const r = await fetch(`${API}?action=ts_save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        enabled: $('ts_en').checked,
+        enabled: en,
         port: $('ts_port').value.trim(),
-        hostname: $('ts_host').value.trim(),
-        advertise_routes: $('ts_routes').value.trim(),
-        exit_node: $('ts_exit').value.trim(),
-        login_server: $('ts_server').value.trim(),
-        authkey: $('ts_key').value.trim(),
-        accept_dns: $('ts_dns').checked,
-        accept_routes: $('ts_acc_routes').checked,
-        advertise_exit_node: $('ts_adv_exit').checked
+        hostname: $('ts_host').value.trim()
       })
     });
     const d = await r.json();
-    $('tsMsg').textContent = d.ok ? 'Đã lưu & khởi động lại Tailscale!' : ('Lỗi: ' + (d.error || ''));
-    if (d.ok) setTimeout(() => loadServices(false), 3000);
+    $('tsMsg').textContent = d.ok ? (en ? 'Đã lưu — đang chờ link đăng nhập...' : 'Đã tắt Tailscale!') : ('Lỗi: ' + (d.error || ''));
+    if (d.ok) setTimeout(() => loadServices(false), 2500);
   } catch (e) {
     $('tsMsg').textContent = 'Lỗi kết nối: ' + e.message;
   } finally {

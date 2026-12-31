@@ -894,39 +894,11 @@ if (action == 'ts_save') {
 		printf("%J\n", { ok: false, error: 'Hostname không hợp lệ' });
 		exit(0);
 	}
-	let adv_routes = trim(replace((d.advertise_routes || '') + '', /[,;\r\n]+/g, ' '));
-	if (adv_routes != '' && !match(adv_routes, /^[0-9a-fA-F.:\/ ]{1,256}$/)) {
-		printf("%J\n", { ok: false, error: 'Subnet routes không hợp lệ (VD: 192.168.6.0/24)' });
-		exit(0);
-	}
-	let exit_node = trim((d.exit_node || '') + '');
-	if (exit_node != '' && !match(exit_node, /^[a-zA-Z0-9.:_-]{1,64}$/)) {
-		printf("%J\n", { ok: false, error: 'Exit Node không hợp lệ' });
-		exit(0);
-	}
-	let login_server = trim((d.login_server || '') + '');
-	if (login_server != '' && !match(login_server, /^https?:\/\/[a-zA-Z0-9.:\/_-]{1,200}$/)) {
-		printf("%J\n", { ok: false, error: 'Login Server phải bắt đầu bằng http:// hoặc https://' });
-		exit(0);
-	}
-	let authkey = trim((d.authkey || '') + '');
-	if (authkey != '' && (length(authkey) > 160 || match(authkey, /[\r\n'"]/))) {
-		printf("%J\n", { ok: false, error: 'Auth Key không hợp lệ' });
-		exit(0);
-	}
 
 	let cmd = 'uci set tailscale.settings=tailscale'
 		+ ' && uci set tailscale.settings.enabled=' + sh_quote(enabled)
-		+ ' && uci set tailscale.settings.port=' + sh_quote(port)
-		+ ' && uci set tailscale.settings.accept_dns=' + (d.accept_dns ? '1' : '0')
-		+ ' && uci set tailscale.settings.accept_routes=' + (d.accept_routes ? '1' : '0')
-		+ ' && uci set tailscale.settings.advertise_exit_node=' + (d.advertise_exit_node ? '1' : '0');
-
+		+ ' && uci set tailscale.settings.port=' + sh_quote(port);
 	cmd += hostname != '' ? (' && uci set tailscale.settings.hostname=' + sh_quote(hostname)) : ' && uci -q delete tailscale.settings.hostname; true';
-	cmd += adv_routes != '' ? (' && uci set tailscale.settings.advertise_routes=' + sh_quote(adv_routes)) : ' && uci -q delete tailscale.settings.advertise_routes; true';
-	cmd += exit_node != '' ? (' && uci set tailscale.settings.exit_node=' + sh_quote(exit_node)) : ' && uci -q delete tailscale.settings.exit_node; true';
-	cmd += login_server != '' ? (' && uci set tailscale.settings.login_server=' + sh_quote(login_server)) : ' && uci -q delete tailscale.settings.login_server; true';
-	cmd += authkey != '' ? (' && uci set tailscale.settings.authkey=' + sh_quote(authkey)) : ' && uci -q delete tailscale.settings.authkey; true';
 	cmd += ' && uci commit tailscale';
 
 	if (enabled == '1') {
