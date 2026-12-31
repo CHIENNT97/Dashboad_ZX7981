@@ -28,6 +28,7 @@
     --violet: #a78bfa;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { overflow-x: hidden; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
     background-color: var(--bg);
@@ -246,7 +247,7 @@
   .mini-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width .35s ease; }
 
   /* Wi-Fi Pills & Device List */
-  .wifi-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 11px; }
+  .wifi-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }
   .wifi-pill {
     background: linear-gradient(145deg, rgba(56,189,248,0.07), rgba(10,16,30,0.75));
     border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px; min-width: 0;
@@ -295,8 +296,10 @@
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
   }
   .lbl { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-  .f-grid { display: grid; gap: 11px; }
-  .f-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .f-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .f-grid > * { min-width: 0; }
+  .f-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .f-row2 > * { min-width: 0; }
   .chk { display: inline-flex; align-items: center; gap: 7px; font-size: 0.84rem; cursor: pointer; }
   .chk input { width: 17px; height: 17px; accent-color: var(--cyan); }
 
@@ -386,17 +389,17 @@
     .tab-btn.active .badge-pill { background: var(--cyan); color: var(--on-accent); border-color: var(--cyan); }
 
     .tiles-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
-    .grid-2, .f-row2 { grid-template-columns: 1fr; gap: 10px; }
-    .card { padding: 13px; border-radius: 16px; }
+    .grid-2, .f-row2 { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .card { padding: 13px; border-radius: 16px; max-width: 100%; overflow: hidden; }
     .mt { margin-top: 9px; }
     .speed-val { font-size: 1.26rem; }
     .sig-pct { font-size: 1.38rem; }
-    .wifi-pills { grid-template-columns: 1fr 1fr; gap: 7px; }
+    .wifi-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
     .wifi-pill { padding: 8px 9px; }
     .wifi-pill-top { font-size: 0.77rem; }
 
     input[type="text"], input[type="password"], input[type="tel"], input[type="number"], textarea, select {
-      font-size: 16px; min-height: 42px;
+      font-size: 16px; min-height: 42px; max-width: 100%; min-width: 0;
     }
     .at-bar { flex-wrap: wrap; }
     .at-bar select { width: 100%; }
@@ -1103,8 +1106,8 @@
           </div>
           <select id="mw_mode">
             <option value="balance">Gộp băng thông (Cân bằng tải 2 WAN)</option>
-            <option value="wan_first">Ưu tiên cổng 1 (WAN dây) → Dự phòng cổng 2 (5G)</option>
-            <option value="modem_first">Ưu tiên cổng 2 (5G) → Dự phòng cổng 1 (WAN dây)</option>
+            <option value="wan_first">Ưu tiên WAN dây → Dự phòng 5G</option>
+            <option value="modem_first">Ưu tiên 5G → Dự phòng WAN dây</option>
             <option value="off">Tắt MWAN3</option>
           </select>
         </div>
@@ -1112,15 +1115,15 @@
           <div>
             <label class="lbl">Cổng WAN 1 & Tỉ lệ (Weight)</label>
             <div style="display:flex;gap:6px">
-              <select id="mw_if1" style="flex:1"><option value="wan">wan</option></select>
-              <input type="number" id="mw_w1" min="1" max="100" value="1" style="width:76px" title="Tỉ lệ gộp" />
+              <select id="mw_if1" style="flex:1;min-width:0"><option value="wan">wan</option></select>
+              <input type="number" id="mw_w1" min="1" max="100" value="1" style="width:76px;flex-shrink:0" title="Tỉ lệ gộp" />
             </div>
           </div>
           <div>
             <label class="lbl">Cổng WAN 2 & Tỉ lệ (Weight)</label>
             <div style="display:flex;gap:6px">
-              <select id="mw_if2" style="flex:1"><option value="modem">modem</option></select>
-              <input type="number" id="mw_w2" min="1" max="100" value="1" style="width:76px" title="Tỉ lệ gộp" />
+              <select id="mw_if2" style="flex:1;min-width:0"><option value="modem">modem</option></select>
+              <input type="number" id="mw_w2" min="1" max="100" value="1" style="width:76px;flex-shrink:0" title="Tỉ lệ gộp" />
             </div>
           </div>
         </div>
