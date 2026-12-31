@@ -753,6 +753,201 @@ if (action == 'watchdog_clear_log') {
 	exit(0);
 }
 
+function file_exists(path) {
+	let p = popen('[ -e ' + sh_quote(path) + ' ] && echo 1 || echo 0', 'r');
+	let v = p ? trim(p.read('all')) : '0';
+	if (p) p.close();
+	return v == '1';
+}
+
+function proc_running(name) {
+	let p = popen('pidof ' + sh_quote(name) + ' >/dev/null 2>&1 && echo 1 || echo 0', 'r');
+	let v = p ? trim(p.read('all')) : '0';
+	if (p) p.close();
+	return v == '1';
+}
+
+if (action == 'services_get') {
+	let agh_bin = uci_get('AdGuardHome.AdGuardHome.binpath', '/usr/bin/AdGuardHome/AdGuardHome');
+	let agh = {
+		installed: file_exists('/etc/init.d/AdGuardHome'),
+		bin_exists: file_exists(agh_bin),
+		running: proc_running('AdGuardHome'),
+		enabled: uci_get('AdGuardHome.AdGuardHome.enabled', '0') == '1',
+		httpport: uci_get('AdGuardHome.AdGuardHome.httpport', '3000'),
+		redirect: uci_get('AdGuardHome.AdGuardHome.redirect', 'none'),
+		binpath: agh_bin,
+		configpath: uci_get('AdGuardHome.AdGuardHome.configpath', '/etc/AdGuardHome.yaml'),
+		workdir: uci_get('AdGuardHome.AdGuardHome.workdir', '/usr/bin/AdGuardHome')
+	};
+
+	let ts_running = proc_running('tailscaled');
+	let ts_state = ts_running ? 'Starting' : 'Stopped';
+	let ts_ip = '';
+	let ts_auth_url = '';
+	let ts_tailnet = '';
+	let ts_dnsname = '';
+	if (ts_running) {
+		let tp = popen('tailscale status --json 2>/dev/null', 'r');
+		let traw = tp ? tp.read('all') : '';
+		if (tp) tp.close();
+		if (traw && trim(traw) != '') {
+			try {
+				let tj = json(traw);
+				if (tj) {
+					ts_state = tj.BackendState || ts_state;
+					ts_auth_url = tj.AuthURL || '';
+					if (tj.CurrentTailnet && tj.CurrentTailnet.Name) ts_tailnet = tj.CurrentTailnet.Name;
+					if (tj.Self) {
+						if (type(tj.Self.TailscaleIPs) == 'array' && length(tj.Self.TailscaleIPs) > 0) ts_ip = tj.Self.TailscaleIPs[0];
+						if (tj.Self.DNSName) ts_dnsname = tj.Self.DNSName;
+					}
+				}
+			} catch (e) {}
+		}
+	}
+
+	let ts = {
+		installed: file_exists('/etc/init.d/tailscale'),
+		running: ts_running,
+		state: ts_state,
+		ip: ts_ip,
+		auth_url: ts_auth_url,
+		tailnet: ts_tailnet,
+		dnsname: ts_dnsname,
+		enabled: uci_get('tailscale.settings.enabled', '0') == '1',
+		port: uci_get('tailscale.settings.port', '41641'),
+		hostname: uci_get('tailscale.settings.hostname', ''),
+		accept_dns: uci_get('tailscale.settings.accept_dns', '1') != '0',
+		accept_routes: uci_get('tailscale.settings.accept_routes', '0') == '1',
+		advertise_exit_node: uci_get('tailscale.settings.advertise_exit_node', '0') == '1',
+		advertise_routes: uci_get('tailscale.settings.advertise_routes', ''),
+		exit_node: uci_get('tailscale.settings.exit_node', ''),
+		login_server: uci_get('tailscale.settings.login_server', ''),
+		authkey: uci_get('tailscale.settings.authkey', '')
+	};
+
+	printf("%J\n", { ok: true, agh: agh, ts: ts });
+	exit(0);
+}
+
+if (action == 'agh_save') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	if (!d || type(d) != 'object') {
+		printf("%J\n", { ok: false, error: 'Dữ liệu không hợp lệ' });
+		exit(0);
+	}
+	let enabled = d.enabled ? '1' : '0';
+	let port = trim((d.httpport || '3000') + '');
+	if (!match(port, /^[0-9]{1,5}$/) || int(port) < 1 || int(port) > 65535) {
+		printf("%J\n", { ok: false, error: 'Cổng Web không hợp lệ (1-65535)' });
+		exit(0);
+	}
+	let redir = trim((d.redirect || 'none') + '');
+	if (index(['none', 'dnsmasq-upstream', 'redirect', 'exchange'], redir) < 0) {
+		printf("%J\n", { ok: false, error: 'Chế độ chuyển hướng DNS không hợp lệ' });
+		exit(0);
+	}
+	let binpath = trim((d.binpath || '/usr/bin/AdGuardHome/AdGuardHome') + '');
+	let configpath = trim((d.configpath || '/etc/AdGuardHome.yaml') + '');
+	if (!match(binpath, /^\/[a-zA-Z0-9._\/-]+$/) || !match(configpath, /^\/[a-zA-Z0-9._\/-]+$/)) {
+		printf("%J\n", { ok: false, error: 'Đường dẫn file không hợp lệ' });
+		exit(0);
+	}
+
+	let cmd = 'uci set AdGuardHome.AdGuardHome=AdGuardHome'
+		+ ' && uci set AdGuardHome.AdGuardHome.enabled=' + sh_quote(enabled)
+		+ ' && uci set AdGuardHome.AdGuardHome.httpport=' + sh_quote(port)
+		+ ' && uci set AdGuardHome.AdGuardHome.redirect=' + sh_quote(redir)
+		+ ' && uci set AdGuardHome.AdGuardHome.binpath=' + sh_quote(binpath)
+		+ ' && uci set AdGuardHome.AdGuardHome.configpath=' + sh_quote(configpath)
+		+ ' && uci commit AdGuardHome';
+	if (enabled == '1') {
+		cmd += ' && (/etc/init.d/AdGuardHome enable; /etc/init.d/AdGuardHome restart) </dev/null >/dev/null 2>&1 &';
+	} else {
+		cmd += ' && (/etc/init.d/AdGuardHome stop; /etc/init.d/AdGuardHome disable) </dev/null >/dev/null 2>&1 &';
+	}
+	let p = popen(cmd, 'r');
+	if (p) p.close();
+	printf("%J\n", { ok: true });
+	exit(0);
+}
+
+if (action == 'ts_save') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	if (!d || type(d) != 'object') {
+		printf("%J\n", { ok: false, error: 'Dữ liệu không hợp lệ' });
+		exit(0);
+	}
+	let enabled = d.enabled ? '1' : '0';
+	let port = trim((d.port || '41641') + '');
+	if (!match(port, /^[0-9]{1,5}$/) || int(port) < 1 || int(port) > 65535) {
+		printf("%J\n", { ok: false, error: 'Cổng Tailscale không hợp lệ (1-65535)' });
+		exit(0);
+	}
+	let hostname = trim((d.hostname || '') + '');
+	if (hostname != '' && !match(hostname, /^[a-zA-Z0-9._-]{1,63}$/)) {
+		printf("%J\n", { ok: false, error: 'Hostname không hợp lệ' });
+		exit(0);
+	}
+	let adv_routes = trim(replace((d.advertise_routes || '') + '', /[,;\r\n]+/g, ' '));
+	if (adv_routes != '' && !match(adv_routes, /^[0-9a-fA-F.:\/ ]{1,256}$/)) {
+		printf("%J\n", { ok: false, error: 'Subnet routes không hợp lệ (VD: 192.168.6.0/24)' });
+		exit(0);
+	}
+	let exit_node = trim((d.exit_node || '') + '');
+	if (exit_node != '' && !match(exit_node, /^[a-zA-Z0-9.:_-]{1,64}$/)) {
+		printf("%J\n", { ok: false, error: 'Exit Node không hợp lệ' });
+		exit(0);
+	}
+	let login_server = trim((d.login_server || '') + '');
+	if (login_server != '' && !match(login_server, /^https?:\/\/[a-zA-Z0-9.:\/_-]{1,200}$/)) {
+		printf("%J\n", { ok: false, error: 'Login Server phải bắt đầu bằng http:// hoặc https://' });
+		exit(0);
+	}
+	let authkey = trim((d.authkey || '') + '');
+	if (authkey != '' && (length(authkey) > 160 || match(authkey, /[\r\n'"]/))) {
+		printf("%J\n", { ok: false, error: 'Auth Key không hợp lệ' });
+		exit(0);
+	}
+
+	let cmd = 'uci set tailscale.settings=tailscale'
+		+ ' && uci set tailscale.settings.enabled=' + sh_quote(enabled)
+		+ ' && uci set tailscale.settings.port=' + sh_quote(port)
+		+ ' && uci set tailscale.settings.accept_dns=' + (d.accept_dns ? '1' : '0')
+		+ ' && uci set tailscale.settings.accept_routes=' + (d.accept_routes ? '1' : '0')
+		+ ' && uci set tailscale.settings.advertise_exit_node=' + (d.advertise_exit_node ? '1' : '0');
+
+	cmd += hostname != '' ? (' && uci set tailscale.settings.hostname=' + sh_quote(hostname)) : ' && uci -q delete tailscale.settings.hostname; true';
+	cmd += adv_routes != '' ? (' && uci set tailscale.settings.advertise_routes=' + sh_quote(adv_routes)) : ' && uci -q delete tailscale.settings.advertise_routes; true';
+	cmd += exit_node != '' ? (' && uci set tailscale.settings.exit_node=' + sh_quote(exit_node)) : ' && uci -q delete tailscale.settings.exit_node; true';
+	cmd += login_server != '' ? (' && uci set tailscale.settings.login_server=' + sh_quote(login_server)) : ' && uci -q delete tailscale.settings.login_server; true';
+	cmd += authkey != '' ? (' && uci set tailscale.settings.authkey=' + sh_quote(authkey)) : ' && uci -q delete tailscale.settings.authkey; true';
+	cmd += ' && uci commit tailscale';
+
+	if (enabled == '1') {
+		cmd += ' && (/etc/init.d/tailscale enable; /etc/init.d/tailscale restart) </dev/null >/dev/null 2>&1 &';
+	} else {
+		cmd += ' && (/etc/init.d/tailscale stop; /etc/init.d/tailscale disable) </dev/null >/dev/null 2>&1 &';
+	}
+	let p = popen(cmd, 'r');
+	if (p) p.close();
+	printf("%J\n", { ok: true });
+	exit(0);
+}
+
+if (action == 'ts_logout') {
+	let p = popen('tailscale logout 2>&1', 'r');
+	let out = p ? trim(p.read('all')) : '';
+	let rc = p ? p.close() : 1;
+	printf("%J\n", { ok: rc == 0, output: out || (rc == 0 ? 'Đã đăng xuất' : 'Lỗi') });
+	exit(0);
+}
+
 if (action == 'theme_save') {
 	let body = stdin.read('all') || '';
 	if (length(body) > 2048) {
