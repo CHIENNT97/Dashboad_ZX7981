@@ -1168,7 +1168,7 @@ function render(d) {
   const blocked = d.blocked || [];
   const callerIp = d.caller_ip || '';
   $('clientCount').textContent = clients.length;
-  $('blkBadge').textContent = blocked.length;
+  $('blkBadge').textContent = clients.length;
 
   function renderDevRow(c, showAllowBadge) {
     const isMe = callerIp && c.ip === callerIp;
