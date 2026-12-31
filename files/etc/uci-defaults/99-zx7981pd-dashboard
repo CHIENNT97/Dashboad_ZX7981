@@ -3,12 +3,26 @@
 chmod +x /www/cgi-bin/dashboard-api /usr/bin/dash-watchdog.sh /etc/init.d/dash-watchdog 2>/dev/null
 /etc/init.d/dash-watchdog enable 2>/dev/null
 
-# Fix FM350-GL default SMS storage (SM) & sendport matching active AT port
+# Fix FM350-GL default SMS storage (SM) and ports.
+# FM350-GL (0e8d:7127): the main AT port (ttyUSB1) never finishes CMGS/CMGW after
+# Ctrl-Z, the second AT port (ttyUSB3) does, so SMS is sent through that one.
+_vidpid() {
+	_n=${1#/dev/}
+	echo "$(cat /sys/class/tty/$_n/device/../../idVendor 2>/dev/null):$(cat /sys/class/tty/$_n/device/../../idProduct 2>/dev/null)"
+}
 if uci -q get 5gmodem.sms >/dev/null 2>&1; then
 	_atp=$(uci -q get 5gmodem.@5gmodem[0].at_port || echo "/dev/ttyUSB1")
+	_sndp="$_atp"
+	case "$_atp" in
+		/dev/ttyUSB[0-9]*)
+			_alt="/dev/ttyUSB$(( ${_atp#/dev/ttyUSB} + 2 ))"
+			if [ "$(_vidpid "$_atp")" = 0e8d:7127 ] && [ -c "$_alt" ] && [ "$(_vidpid "$_alt")" = 0e8d:7127 ]; then
+				_sndp="$_alt"
+			fi ;;
+	esac
 	uci -q set 5gmodem.sms.storage='SM'
 	uci -q set 5gmodem.sms.readport="$_atp"
-	uci -q set 5gmodem.sms.sendport="$_atp"
+	uci -q set 5gmodem.sms.sendport="$_sndp"
 	uci -q set 5gmodem.sms.prefix='0'
 	uci -q set 5gmodem.sms.pnumber='+84'
 	uci -q commit 5gmodem

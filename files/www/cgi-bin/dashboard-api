@@ -297,26 +297,75 @@ function get_sms_port() {
 	return p != '' ? p : '/dev/ttyUSB1';
 }
 
-function get_sms_storage(port) {
-	let st = uci_get('5gmodem.sms.storage', 'SM');
-	let p = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(st) + ' status 2>&1', 'r');
-	let out = p ? trim(p.read('all')) : '';
-	if (p) p.close();
-	if (index(out, 'used:') >= 0) return { storage: st, status: out };
-
-	let alt = st == 'SM' ? 'ME' : 'SM';
-	let p2 = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(alt) + ' status 2>&1', 'r');
-	let out2 = p2 ? trim(p2.read('all')) : '';
-	if (p2) p2.close();
-	if (index(out2, 'used:') >= 0) return { storage: alt, status: out2 };
-	return { storage: 'SM', status: out || out2 };
+function tty_vidpid(dev) {
+	let n = replace(dev, /^\/dev\//, '');
+	let v = read_trim('/sys/class/tty/' + n + '/device/../../idVendor');
+	let d = read_trim('/sys/class/tty/' + n + '/device/../../idProduct');
+	return (v && d) ? v + ':' + d : '';
 }
 
-if (action == 'sms_list') {
-	let port = get_sms_port();
-	let st_info = get_sms_storage(port);
-	let storage = st_info.storage;
-	let pr = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' -j recv 2>&1', 'r');
+// FM350-GL (0e8d:7127): ttyUSB1 answers AT but never completes CMGS/CMGW after
+// Ctrl-Z; the second AT port (ttyUSB3) does. Use that one for sending.
+function get_sms_send_port() {
+	let at = get_sms_port();
+	let p = uci_get('5gmodem.sms.sendport', '');
+	if (p == '' || !file_exists(p)) p = at;
+	if (p == at && tty_vidpid(at) == '0e8d:7127') {
+		let base = match(at, /^(\/dev\/ttyUSB)([0-9]+)$/);
+		if (base) {
+			let alt = base[1] + (int(base[2]) + 2);
+			if (file_exists(alt) && tty_vidpid(alt) == '0e8d:7127') p = alt;
+		}
+	}
+	return p;
+}
+
+function gsm7_char(v) {
+	if (v == 0) return '@';
+	if (v == 2) return '$';
+	if (v == 17) return '_';
+	if (v >= 32 && v <= 122 && v != 64 && !(v >= 91 && v <= 96)) return chr(v);
+	return '';
+}
+
+// 5gmodem/sms_tool print alphanumeric senders (TON 101) as semi-octets, e.g.
+// "=<<;5=905:2" for "MyVNPT". Rebuild the bytes and unpack the GSM 7-bit text.
+function decode_sender(s) {
+	if (type(s) != 'string' || !match(s, /[:;<=>?]/) || !match(s, /^[0-9:;<=>?]+$/)) return s;
+	let nib = [];
+	for (let i = 0; i < length(s); i++) nib[i] = ord(s, i) - 48;
+	let bytes = [];
+	for (let i = 0; i < length(nib); i += 2)
+		push(bytes, nib[i] | ((i + 1 < length(nib) ? nib[i + 1] : 0) << 4));
+	let n = int(length(nib) * 4 / 7);
+	let out = '';
+	for (let k = 0; k < n; k++) {
+		let bit = k * 7, bi = int(bit / 8), sh = bit % 8;
+		let v = (bytes[bi] >> sh) | ((bi + 1 < length(bytes) ? bytes[bi + 1] : 0) << (8 - sh));
+		v &= 0x7f;
+		out += gsm7_char(v);
+	}
+	out = trim(out);
+	return out != '' ? out : s;
+}
+
+function smsbridge() {
+	return file_exists('/usr/share/5gmodem/smsbridge.sh') ? '/usr/share/5gmodem/smsbridge.sh' : '';
+}
+
+function sms_status(port, storage) {
+	let p = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' status 2>&1', 'r');
+	let out = p ? trim(p.read('all')) : '';
+	if (p) p.close();
+	return out;
+}
+
+function sms_read_all(port, storage) {
+	let br = smsbridge();
+	let cmd = br
+		? 'PATH=/usr/sbin:/usr/bin:/sbin:/bin ' + br + ' recv ' + sh_quote(storage) + ' ' + sh_quote(port) + ' 2>/dev/null'
+		: 'sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' -j recv 2>&1';
+	let pr = popen(cmd, 'r');
 	let raw = pr ? pr.read('all') : '';
 	if (pr) pr.close();
 	let msgs = [];
@@ -324,7 +373,17 @@ if (action == 'sms_list') {
 		let parsed = json(raw);
 		if (parsed && type(parsed.msg) == 'array') msgs = parsed.msg;
 	} catch (e) {}
-	printf("%J\n", { ok: true, port: port, storage: storage, status: st_info.status, msg: msgs });
+	return msgs;
+}
+
+if (action == 'sms_list') {
+	let port = get_sms_port();
+	let storage = uci_get('5gmodem.sms.storage', 'SM') || 'SM';
+	let msgs = sms_read_all(port, storage);
+	for (let m in msgs) {
+		if (m.sender) m.sender = decode_sender(m.sender);
+	}
+	printf("%J\n", { ok: true, port: port, storage: storage, status: sms_status(port, storage), msg: msgs });
 	exit(0);
 }
 
@@ -342,36 +401,44 @@ if (action == 'sms_send') {
 		printf("%J\n", { ok: false, error: 'Nội dung tin nhắn trống hoặc quá dài (tối đa 600 ký tự)' });
 		exit(0);
 	}
-	let port = get_sms_port();
-	let cmd = '';
-	if (file_exists('/usr/share/5gmodem/smsbridge.sh')) {
-		cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/smsbridge.sh send '
-			+ sh_quote(to) + ' ' + sh_quote(text) + ' ' + sh_quote(port) + ' 2>&1';
-	} else {
-		cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
-	}
+	let port = get_sms_send_port();
+	let br = smsbridge();
+	let cmd = br
+		? 'PATH=/usr/sbin:/usr/bin:/sbin:/bin ' + br + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' ' + sh_quote(port) + ' 2>&1'
+		: 'PATH=/usr/sbin:/usr/bin:/sbin:/bin sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
 	let p = popen(cmd, 'r');
 	let out = p ? trim(p.read('all')) : '';
 	let rc = p ? p.close() : 1;
-	let ok = rc == 0 && !match(uc(out), /ERROR|FAILED|NO RESPONSE|CMS ERROR|CME ERROR/);
+	let ok = rc == 0 && !match(uc(out), /ERROR|FAILED|NO RESPONSE|NO ANSWER/);
 	printf("%J\n", { ok: ok, port: port, output: out });
 	exit(0);
 }
 
 if (action == 'sms_delete') {
 	let idx = qs.index || '';
-	if (idx != 'all' && !match(idx, /^[0-9]{1,5}$/)) {
+	if (idx != 'all' && !match(idx, /^[0-9]{1,7}$/)) {
 		printf("%J\n", { ok: false, error: 'Invalid index' });
 		exit(0);
 	}
 	let port = get_sms_port();
-	let st_info = get_sms_storage(port);
-	let storage = st_info.storage;
-	let cmd = 'sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' delete ' + sh_quote(idx) + ' 2>&1';
-	let p = popen(cmd, 'r');
-	let out = p ? trim(p.read('all')) : '';
-	let rc = p ? p.close() : 1;
-	printf("%J\n", { ok: rc == 0, port: port, storage: storage, output: out });
+	let storage = uci_get('5gmodem.sms.storage', 'SM') || 'SM';
+	let br = smsbridge();
+	let ids = [];
+	if (idx == 'all') {
+		for (let m in sms_read_all(port, storage)) push(ids, '' + m.index);
+	} else {
+		push(ids, idx);
+	}
+	let ok = true, outs = [];
+	for (let id in ids) {
+		let cmd = br
+			? 'PATH=/usr/sbin:/usr/bin:/sbin:/bin ' + br + ' delete ' + sh_quote(id) + ' ' + sh_quote(storage) + ' ' + sh_quote(port) + ' 2>&1'
+			: 'sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' delete ' + sh_quote(id) + ' 2>&1';
+		let p = popen(cmd, 'r');
+		push(outs, p ? trim(p.read('all')) : '');
+		if ((p ? p.close() : 1) != 0) ok = false;
+	}
+	printf("%J\n", { ok: ok, port: port, storage: storage, deleted: length(ids), output: join('\n', outs) });
 	exit(0);
 }
 
