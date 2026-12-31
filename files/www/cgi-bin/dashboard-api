@@ -1,5 +1,5 @@
 #!/usr/bin/ucode
-import { readfile, writefile, unlink, popen, stdin, glob } from 'fs';
+import { readfile, writefile, unlink, popen, stdin, stdout, glob } from 'fs';
 
 function sh_quote(s) {
 	return "'" + replace(s + '', "'", "'\\''") + "'";
@@ -834,7 +834,7 @@ if (action == 'watchdog_save') {
 		exit(0);
 	}
 	let hosts = trim(replace((d.hosts || '1.1.1.1 8.8.8.8') + '', /[,;\r\n]+/g, ' '));
-	if (!match(hosts, /^[a-zA-Z0-9.\- ]{1,128}$/)) {
+	if (!match(hosts, /^[a-zA-Z0-9. -]{1,128}$/)) {
 		printf("%J\n", { ok: false, error: 'Danh sách host/IP không hợp lệ' });
 		exit(0);
 	}
@@ -847,11 +847,16 @@ if (action == 'watchdog_save') {
 		startup_delay_sec: startup_delay_sec,
 		action: act
 	};
-	writefile('/etc/dash-watchdog.json', sprintf("%J\n", cfg));
-	let cmd = '/etc/init.d/dash-watchdog enable >/dev/null 2>&1; /etc/init.d/dash-watchdog restart </dev/null >/dev/null 2>&1 &';
-	let p = popen(cmd, 'r');
-	if (p) p.close();
+	if (writefile('/etc/dash-watchdog.json', sprintf("%J\n", cfg)) == null) {
+		printf("%J\n", { ok: false, error: 'Không ghi được /etc/dash-watchdog.json' });
+		exit(0);
+	}
+	// Answer first, then restart the daemon fully detached so nothing the
+	// restart does can cut this response short.
 	printf("%J\n", { ok: true, config: cfg });
+	stdout.flush();
+	let p = popen('( /etc/init.d/dash-watchdog enable; /etc/init.d/dash-watchdog restart ) </dev/null >/dev/null 2>&1 &', 'r');
+	if (p) p.close();
 	exit(0);
 }
 

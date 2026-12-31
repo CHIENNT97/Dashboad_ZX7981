@@ -2491,11 +2491,22 @@ async function saveWatchdog() {
         action: $('wd_act').value
       })
     });
-    const d = await r.json();
+    const raw = await r.text();
+    let d = null;
+    try { d = JSON.parse(raw); } catch (e) {}
+    if (!d) {
+      // Empty/cut response: check whether the router actually stored the settings.
+      const chk = await fetch(`${API}?action=watchdog_get`, { cache: 'no-store' }).then(x => x.json()).catch(() => null);
+      const c = chk && chk.config;
+      const saved = c && Number(c.timeout_min) === (Number($('wd_min').value) || 5) && c.hosts === $('wd_hosts').value.trim();
+      $('wdMsg').textContent = saved ? 'Đã lưu & khởi động lại Watchdog!' : `Lỗi: router trả về không hợp lệ (HTTP ${r.status})`;
+      if (saved) setTimeout(() => loadWatchdog(false), 1500);
+      return;
+    }
     $('wdMsg').textContent = d.ok ? 'Đã lưu & khởi động lại Watchdog!' : ('Lỗi: ' + (d.error || ''));
     if (d.ok) setTimeout(() => loadWatchdog(false), 1500);
   } catch (e) {
-    $('wdMsg').textContent = 'Lỗi kết nối: ' + e.message;
+    $('wdMsg').textContent = 'Không kết nối được router: ' + e.message;
   } finally {
     $('wdSaveBtn').disabled = false;
   }
