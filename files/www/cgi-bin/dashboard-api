@@ -920,6 +920,176 @@ if (action == 'ts_logout') {
 	exit(0);
 }
 
+function list_wan_ifaces() {
+	let out = [];
+	let p = popen('uci -q show network', 'r');
+	let raw = p ? p.read('all') : '';
+	if (p) p.close();
+	let seen = {};
+	for (let line in split(raw, '\n')) {
+		let m = match(line, /^network\.([a-zA-Z0-9_]+)=interface$/);
+		if (m) {
+			let name = m[1];
+			if (index(['loopback', 'lan', 'wan6', 'tailscale'], name) >= 0 || seen[name]) continue;
+			seen[name] = true;
+			let proto = uci_get('network.' + name + '.proto', '');
+			let dev = uci_get('network.' + name + '.device', '');
+			let metric = uci_get('network.' + name + '.metric', '');
+			let up = false;
+			let ip = '';
+			let sp = popen('ubus call network.interface.' + sh_quote(name) + ' status 2>/dev/null', 'r');
+			let sraw = sp ? sp.read('all') : '';
+			if (sp) sp.close();
+			if (sraw && trim(sraw) != '') {
+				try {
+					let sj = json(sraw);
+					if (sj) {
+						up = !!sj.up;
+						if (type(sj['ipv4-address']) == 'array' && length(sj['ipv4-address']) > 0) {
+							ip = sj['ipv4-address'][0].address || '';
+						}
+					}
+				} catch (e) {}
+			}
+			push(out, { name: name, proto: proto, device: dev, metric: metric, up: up, ip: ip });
+		}
+	}
+	return out;
+}
+
+if (action == 'mwan3_get') {
+	let installed = file_exists('/usr/sbin/mwan3') || file_exists('/etc/init.d/mwan3');
+	let running = false;
+	let status_txt = '';
+	if (installed) {
+		let sp = popen('mwan3 interfaces 2>/dev/null', 'r');
+		status_txt = sp ? trim(sp.read('all')) : '';
+		if (sp) sp.close();
+		running = proc_running('mwan3track') || (status_txt != '' && index(status_txt, 'is online') >= 0);
+	}
+	let saved = read_json_safe('/etc/dash-mwan3.json') || {
+		mode: running ? 'balance' : 'off',
+		if1: 'wan',
+		if2: 'modem',
+		w1: 1,
+		w2: 1,
+		track_ip: '1.1.1.1 8.8.8.8'
+	};
+	printf("%J\n", {
+		ok: true,
+		installed: installed,
+		running: running,
+		config: saved,
+		ifaces: list_wan_ifaces(),
+		status_txt: status_txt
+	});
+	exit(0);
+}
+
+if (action == 'mwan3_apply') {
+	let body = stdin.read('all') || '';
+	let d = null;
+	try { d = json(body); } catch (e) {}
+	if (!d || type(d) != 'object') {
+		printf("%J\n", { ok: false, error: 'Dữ liệu không hợp lệ' });
+		exit(0);
+	}
+	if (!file_exists('/usr/sbin/mwan3') && !file_exists('/etc/init.d/mwan3')) {
+		printf("%J\n", { ok: false, error: 'ROM chưa cài gói mwan3 (thêm CONFIG_PACKAGE_mwan3=y khi build ROM hoặc cài bằng opkg).' });
+		exit(0);
+	}
+	let mode = trim((d.mode || 'balance') + '');
+	if (index(['balance', 'wan_first', 'modem_first', 'off'], mode) < 0) {
+		printf("%J\n", { ok: false, error: 'Chế độ MWAN3 không hợp lệ' });
+		exit(0);
+	}
+	let if1 = trim((d.if1 || 'wan') + '');
+	let if2 = trim((d.if2 || 'modem') + '');
+	if (!match(if1, /^[a-zA-Z0-9_]{1,32}$/) || !match(if2, /^[a-zA-Z0-9_]{1,32}$/) || if1 == if2) {
+		printf("%J\n", { ok: false, error: 'Cần chọn 2 cổng WAN khác nhau (VD: wan và modem)' });
+		exit(0);
+	}
+	let w1 = int(d.w1 || 1);
+	let w2 = int(d.w2 || 1);
+	if (w1 < 1 || w1 > 100 || w2 < 1 || w2 > 100) {
+		printf("%J\n", { ok: false, error: 'Tỉ lệ gộp (weight) phải từ 1 đến 100' });
+		exit(0);
+	}
+	let track_ip = trim(replace((d.track_ip || '1.1.1.1 8.8.8.8') + '', /[,;\r\n]+/g, ' '));
+	if (!match(track_ip, /^[0-9. ]{1,128}$/)) {
+		printf("%J\n", { ok: false, error: 'IP kiểm tra không hợp lệ (VD: 1.1.1.1 8.8.8.8)' });
+		exit(0);
+	}
+
+	let cfg_save = { mode: mode, if1: if1, if2: if2, w1: w1, w2: w2, track_ip: track_ip };
+	writefile('/etc/dash-mwan3.json', sprintf("%J\n", cfg_save));
+
+	if (mode == 'off') {
+		let p = popen('(/etc/init.d/mwan3 stop; /etc/init.d/mwan3 disable) </dev/null >/dev/null 2>&1 &', 'r');
+		if (p) p.close();
+		printf("%J\n", { ok: true, config: cfg_save });
+		exit(0);
+	}
+
+	let m1 = mode == 'modem_first' ? 2 : 1;
+	let m2 = mode == 'wan_first' ? 2 : 1;
+	let tracks = filter(split(track_ip, /\s+/), x => x != '');
+	let track_lines = '';
+	for (let ip in tracks) {
+		track_lines += "\tlist track_ip '" + ip + "'\n";
+	}
+
+	let mwan_cfg = "config globals 'globals'\n"
+		+ "\toption mmx_mask '0x3F00'\n\n"
+		+ "config interface '" + if1 + "'\n"
+		+ "\toption enabled '1'\n"
+		+ "\toption family 'ipv4'\n"
+		+ track_lines
+		+ "\toption reliability '1'\n"
+		+ "\toption count '1'\n"
+		+ "\toption timeout '2'\n"
+		+ "\toption interval '5'\n"
+		+ "\toption down '3'\n"
+		+ "\toption up '3'\n\n"
+		+ "config interface '" + if2 + "'\n"
+		+ "\toption enabled '1'\n"
+		+ "\toption family 'ipv4'\n"
+		+ track_lines
+		+ "\toption reliability '1'\n"
+		+ "\toption count '1'\n"
+		+ "\toption timeout '2'\n"
+		+ "\toption interval '5'\n"
+		+ "\toption down '3'\n"
+		+ "\toption up '3'\n\n"
+		+ "config member '" + if1 + "_m'\n"
+		+ "\toption interface '" + if1 + "'\n"
+		+ "\toption metric '" + m1 + "'\n"
+		+ "\toption weight '" + w1 + "'\n\n"
+		+ "config member '" + if2 + "_m'\n"
+		+ "\toption interface '" + if2 + "'\n"
+		+ "\toption metric '" + m2 + "'\n"
+		+ "\toption weight '" + w2 + "'\n\n"
+		+ "config policy 'dash_policy'\n"
+		+ "\tlist use_member '" + if1 + "_m'\n"
+		+ "\tlist use_member '" + if2 + "_m'\n"
+		+ "\toption last_resort 'default'\n\n"
+		+ "config rule 'default_rule_v4'\n"
+		+ "\toption dest_ip '0.0.0.0/0'\n"
+		+ "\toption family 'ipv4'\n"
+		+ "\toption proto 'all'\n"
+		+ "\toption use_policy 'dash_policy'\n";
+
+	writefile('/etc/config/mwan3', mwan_cfg);
+	let cmd = 'uci set network.' + if1 + '.metric=10'
+		+ ' && uci set network.' + if2 + '.metric=20'
+		+ ' && uci commit network'
+		+ ' && (/etc/init.d/network reload; sleep 1; /etc/init.d/mwan3 enable; /etc/init.d/mwan3 restart) </dev/null >/dev/null 2>&1 &';
+	let p = popen(cmd, 'r');
+	if (p) p.close();
+	printf("%J\n", { ok: true, config: cfg_save });
+	exit(0);
+}
+
 if (action == 'theme_save') {
 	let body = stdin.read('all') || '';
 	if (length(body) > 2048) {

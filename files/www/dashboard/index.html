@@ -596,7 +596,7 @@
     </button>
     <button type="button" class="tab-btn" id="btnTabServices" onclick="switchTab('services')">
       <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      <span>AGH & TS</span>
+      <span>Dịch vụ</span>
     </button>
   </nav>
 
@@ -1080,6 +1080,56 @@
         </div>
       </div>
     </div>
+
+    <div class="card mt">
+      <div class="title-row">
+        <span class="title">MWAN3 — Gộp Băng Thông Nhanh</span>
+        <span class="tag" id="mwStatusTag">--</span>
+      </div>
+      <div class="f-grid">
+        <div id="mwIfacePills" class="wifi-pills"></div>
+        <div>
+          <label class="lbl">Chế độ gộp nhanh</label>
+          <div class="chips" style="margin-bottom:8px">
+            <button type="button" onclick="$('mw_mode').value='balance'">⚡ Gộp 2 mạng</button>
+            <button type="button" onclick="$('mw_mode').value='wan_first'">🔌 Ưu tiên WAN dây</button>
+            <button type="button" onclick="$('mw_mode').value='modem_first'">📶 Ưu tiên 5G</button>
+            <button type="button" class="btn-del" onclick="$('mw_mode').value='off'">Tắt MWAN3</button>
+          </div>
+          <select id="mw_mode">
+            <option value="balance">Gộp băng thông (Cân bằng tải 2 WAN)</option>
+            <option value="wan_first">Ưu tiên cổng 1 (WAN dây) → Dự phòng cổng 2 (5G)</option>
+            <option value="modem_first">Ưu tiên cổng 2 (5G) → Dự phòng cổng 1 (WAN dây)</option>
+            <option value="off">Tắt MWAN3</option>
+          </select>
+        </div>
+        <div class="f-row2">
+          <div>
+            <label class="lbl">Cổng WAN 1 & Tỉ lệ (Weight)</label>
+            <div style="display:flex;gap:6px">
+              <select id="mw_if1" style="flex:1"><option value="wan">wan</option></select>
+              <input type="number" id="mw_w1" min="1" max="100" value="1" style="width:76px" title="Tỉ lệ gộp" />
+            </div>
+          </div>
+          <div>
+            <label class="lbl">Cổng WAN 2 & Tỉ lệ (Weight)</label>
+            <div style="display:flex;gap:6px">
+              <select id="mw_if2" style="flex:1"><option value="modem">modem</option></select>
+              <input type="number" id="mw_w2" min="1" max="100" value="1" style="width:76px" title="Tỉ lệ gộp" />
+            </div>
+          </div>
+        </div>
+        <div>
+          <label class="lbl">IP kiểm tra sống/chết (cách nhau dấu cách)</label>
+          <input type="text" id="mw_track" value="1.1.1.1 8.8.8.8" autocapitalize="off" spellcheck="false" />
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span id="mwMsg" class="sub">Tự cấu hình metric, member, policy & bật MWAN3 chỉ với 1 bấm.</span>
+          <button type="button" class="btn-pri" id="mwSaveBtn" onclick="saveMwan3()">Áp dụng MWAN3</button>
+        </div>
+        <pre class="term" id="mwOut" style="display:none;min-height:60px;max-height:140px"></pre>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1324,7 +1374,7 @@ function switchTab(tab) {
   if (tab === 'wifi') loadWifiCfg();
   if (tab === 'at') loadTtlAt();
   if (tab === 'watchdog') loadWatchdog(true);
-  if (tab === 'services') loadServices(true);
+  if (tab === 'services') { loadServices(true); loadMwan3(true); }
 }
 window.switchTab = switchTab;
 
@@ -2371,11 +2421,88 @@ async function logoutTs() {
 }
 window.logoutTs = logoutTs;
 
+async function loadMwan3(fillForm) {
+  try {
+    const r = await fetch(`${API}?action=mwan3_get`, { cache: 'no-store' });
+    const d = await r.json();
+    if (!d.ok) return;
+
+    const tag = $('mwStatusTag');
+    if (!d.installed) { tag.className = 'tag red'; tag.textContent = 'Chưa cài mwan3'; }
+    else if (d.running) { tag.className = 'tag green'; tag.textContent = 'Đang chạy'; }
+    else { tag.className = 'tag'; tag.textContent = 'Đã tắt'; }
+
+    const ifaces = d.ifaces || [];
+    $('mwIfacePills').innerHTML = ifaces.length ? ifaces.map(i => `
+      <div class="wifi-pill">
+        <div class="wifi-pill-top">
+          <span>${esc(i.name)} (${esc(i.device || i.proto || '--')})</span>
+          <span class="tag ${i.up ? 'green' : 'red'}">${i.up ? 'Online' : 'Offline'}</span>
+        </div>
+        <div class="sub num">${i.ip ? esc(i.ip) : 'Chưa có IP'}${i.metric ? ' • Metric ' + esc(i.metric) : ''}</div>
+      </div>`).join('') : '<div class="sub">Không tìm thấy cổng WAN</div>';
+
+    if (fillForm) {
+      const c = d.config || {};
+      const opts = ifaces.map(i => i.name);
+      if (!opts.includes(c.if1 || 'wan')) opts.push(c.if1 || 'wan');
+      if (!opts.includes(c.if2 || 'modem')) opts.push(c.if2 || 'modem');
+      const optHtml = opts.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      $('mw_if1').innerHTML = optHtml;
+      $('mw_if2').innerHTML = optHtml;
+      $('mw_if1').value = c.if1 || 'wan';
+      $('mw_if2').value = c.if2 || 'modem';
+      $('mw_w1').value = c.w1 || 1;
+      $('mw_w2').value = c.w2 || 1;
+      $('mw_mode').value = c.mode || 'balance';
+      $('mw_track').value = c.track_ip || '1.1.1.1 8.8.8.8';
+    }
+
+    if (d.status_txt) {
+      $('mwOut').style.display = 'block';
+      $('mwOut').textContent = d.status_txt;
+    } else {
+      $('mwOut').style.display = 'none';
+    }
+    if (!d.installed) {
+      $('mwMsg').textContent = 'ROM hiện tại chưa có gói mwan3 (thêm CONFIG_PACKAGE_mwan3=y khi build ROM).';
+    }
+  } catch (e) {}
+}
+window.loadMwan3 = loadMwan3;
+
+async function saveMwan3() {
+  $('mwSaveBtn').disabled = true;
+  $('mwMsg').textContent = 'Đang áp dụng MWAN3...';
+  try {
+    const r = await fetch(`${API}?action=mwan3_apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: $('mw_mode').value,
+        if1: $('mw_if1').value,
+        if2: $('mw_if2').value,
+        w1: Number($('mw_w1').value) || 1,
+        w2: Number($('mw_w2').value) || 1,
+        track_ip: $('mw_track').value.trim()
+      })
+    });
+    const d = await r.json();
+    $('mwMsg').textContent = d.ok ? 'Đã áp dụng cấu hình MWAN3!' : ('Lỗi: ' + (d.error || ''));
+    if (d.ok) setTimeout(() => loadMwan3(false), 3000);
+  } catch (e) {
+    $('mwMsg').textContent = 'Lỗi kết nối: ' + e.message;
+  } finally {
+    $('mwSaveBtn').disabled = false;
+  }
+}
+window.saveMwan3 = saveMwan3;
+
 load();
 setInterval(() => {
   load();
   if ($('tabWatchdog').style.display !== 'none') loadWatchdog(false);
-  if ($('tabServices').style.display !== 'none') loadServices(false);
+  if ($('tabServices').style.display !== 'none') { loadServices(false); loadMwan3(false); }
 }, 2000);
 </script>
 </body>
