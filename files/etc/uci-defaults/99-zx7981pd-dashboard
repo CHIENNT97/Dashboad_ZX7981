@@ -3,6 +3,15 @@
 chmod +x /www/cgi-bin/dashboard-api /usr/bin/dash-watchdog.sh /etc/init.d/dash-watchdog 2>/dev/null
 /etc/init.d/dash-watchdog enable 2>/dev/null
 
+# Fix FM350-GL default SMS storage (SM) & sendport matching active AT port
+if uci -q get 5gmodem.sms >/dev/null 2>&1; then
+	_atp=$(uci -q get 5gmodem.@5gmodem[0].at_port || echo "/dev/ttyUSB1")
+	uci -q set 5gmodem.sms.storage='SM'
+	uci -q set 5gmodem.sms.readport="$_atp"
+	uci -q set 5gmodem.sms.sendport="$_atp"
+	uci -q commit 5gmodem
+fi
+
 if [ -f /www/index.html ] && [ ! -f /www/index.html.luci.bak ]; then
 	cp /www/index.html /www/index.html.luci.bak 2>/dev/null
 fi

@@ -277,21 +277,40 @@ if (action == 'ping') {
 	exit(0);
 }
 
+function get_sms_port() {
+	let p = uci_get('5gmodem.@5gmodem[0].at_port', '');
+	if (p == '') p = uci_get('5gmodem.sms.readport', '/dev/ttyUSB1');
+	return p != '' ? p : '/dev/ttyUSB1';
+}
+
+function get_sms_storage(port) {
+	let st = uci_get('5gmodem.sms.storage', 'SM');
+	let p = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(st) + ' status 2>&1', 'r');
+	let out = p ? trim(p.read('all')) : '';
+	if (p) p.close();
+	if (index(out, 'used:') >= 0) return { storage: st, status: out };
+
+	let alt = st == 'SM' ? 'ME' : 'SM';
+	let p2 = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(alt) + ' status 2>&1', 'r');
+	let out2 = p2 ? trim(p2.read('all')) : '';
+	if (p2) p2.close();
+	if (index(out2, 'used:') >= 0) return { storage: alt, status: out2 };
+	return { storage: 'SM', status: out || out2 };
+}
+
 if (action == 'sms_list') {
-	let port = uci_get('5gmodem.sms.readport', '/dev/ttyUSB1');
-	let storage = uci_get('5gmodem.sms.storage', 'ME');
+	let port = get_sms_port();
+	let st_info = get_sms_storage(port);
+	let storage = st_info.storage;
 	let pr = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' -j recv 2>&1', 'r');
 	let raw = pr ? pr.read('all') : '';
 	if (pr) pr.close();
-	let ps = popen('sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' status 2>&1', 'r');
-	let st = ps ? trim(ps.read('all')) : '';
-	if (ps) ps.close();
 	let msgs = [];
 	try {
 		let parsed = json(raw);
 		if (parsed && type(parsed.msg) == 'array') msgs = parsed.msg;
 	} catch (e) {}
-	printf("%J\n", { ok: true, port: port, storage: storage, status: st, msg: msgs });
+	printf("%J\n", { ok: true, port: port, storage: storage, status: st_info.status, msg: msgs });
 	exit(0);
 }
 
@@ -309,12 +328,13 @@ if (action == 'sms_send') {
 		printf("%J\n", { ok: false, error: 'Nội dung tin nhắn trống hoặc quá dài (tối đa 600 ký tự)' });
 		exit(0);
 	}
-	let port = uci_get('5gmodem.sms.sendport', '/dev/ttyUSB3');
+	let port = get_sms_port();
 	let cmd = 'sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
 	let p = popen(cmd, 'r');
 	let out = p ? trim(p.read('all')) : '';
 	let rc = p ? p.close() : 1;
-	printf("%J\n", { ok: rc == 0, output: out });
+	let ok = rc == 0 && !match(uc(out), /ERROR|FAILED|CMS ERROR|CME ERROR/);
+	printf("%J\n", { ok: ok, port: port, output: out });
 	exit(0);
 }
 
@@ -324,13 +344,14 @@ if (action == 'sms_delete') {
 		printf("%J\n", { ok: false, error: 'Invalid index' });
 		exit(0);
 	}
-	let port = uci_get('5gmodem.sms.readport', '/dev/ttyUSB1');
-	let storage = uci_get('5gmodem.sms.storage', 'ME');
+	let port = get_sms_port();
+	let st_info = get_sms_storage(port);
+	let storage = st_info.storage;
 	let cmd = 'sms_tool -d ' + sh_quote(port) + ' -s ' + sh_quote(storage) + ' delete ' + sh_quote(idx) + ' 2>&1';
 	let p = popen(cmd, 'r');
 	let out = p ? trim(p.read('all')) : '';
 	let rc = p ? p.close() : 1;
-	printf("%J\n", { ok: rc == 0, output: out });
+	printf("%J\n", { ok: rc == 0, port: port, storage: storage, output: out });
 	exit(0);
 }
 
