@@ -345,28 +345,33 @@
     .actions button, .actions a.btn { padding: 6px 10px; font-size: 0.76rem; min-height: 34px; }
     .hide-sm { display: none; }
 
-    /* Frosted Floating Bottom Dock */
+    /* Frosted Floating Bottom Dock (Horizontally Scrollable) */
     .tabs {
-      position: fixed; left: 6px; right: 6px;
+      position: fixed; left: 8px; right: 8px;
       bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-      z-index: 1000; margin: 0; gap: 2px;
-      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-      background: rgba(13, 20, 38, 0.9);
+      z-index: 1000; margin: 0; gap: 4px;
+      display: flex; flex-wrap: nowrap;
+      overflow-x: auto; overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+      background: rgba(13, 20, 38, 0.92);
       backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
       border: 1px solid rgba(148, 163, 184, 0.18);
       border-radius: 18px;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      padding: 5px 3px;
+      padding: 5px 6px;
     }
+    .tabs::-webkit-scrollbar { display: none; }
     .tab-btn {
-      width: 100%; min-width: 0; min-height: 48px;
-      background: transparent; border: none; border-radius: 12px;
-      flex-direction: column; gap: 2px; padding: 5px 1px;
-      font-size: 0.59rem; font-weight: 600; color: var(--muted);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      flex: 0 0 auto; width: auto; min-width: 74px; min-height: 50px;
+      background: transparent; border: none; border-radius: 13px;
+      flex-direction: column; gap: 3px; padding: 5px 10px;
+      font-size: 0.68rem; font-weight: 600; color: var(--muted);
+      white-space: nowrap; scroll-snap-align: center;
       box-shadow: none;
     }
-    .tab-btn svg { width: 17px; height: 17px; transition: transform .18s ease; }
+    .tab-btn svg { width: 19px; height: 19px; transition: transform .18s ease; }
     .tab-btn.active {
       background: rgba(var(--accent-rgb), 0.2);
       color: var(--cyan);
@@ -374,8 +379,8 @@
     }
     .tab-btn.active svg { transform: translateY(-1px); }
     .badge-pill {
-      position: absolute; top: 3px; right: calc(50% - 18px);
-      min-width: 15px; height: 14px; font-size: 0.58rem; padding: 0 3px;
+      position: absolute; top: 3px; right: calc(50% - 22px);
+      min-width: 16px; height: 15px; font-size: 0.61rem; padding: 0 4px;
       background: #1e293b; color: var(--text); border: 1px solid rgba(148,163,184,0.25);
     }
     .tab-btn.active .badge-pill { background: var(--cyan); color: var(--on-accent); border-color: var(--cyan); }
@@ -1369,6 +1374,10 @@ function switchTab(tab) {
   $('btnTabAt').classList.toggle('active', tab === 'at');
   $('btnTabWatchdog').classList.toggle('active', tab === 'watchdog');
   $('btnTabServices').classList.toggle('active', tab === 'services');
+  const activeBtn = document.querySelector('.tabs .tab-btn.active');
+  if (activeBtn && activeBtn.scrollIntoView) {
+    activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (tab === 'sms') loadSms();
   if (tab === 'wifi') loadWifiCfg();
