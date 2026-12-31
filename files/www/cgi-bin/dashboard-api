@@ -17,6 +17,20 @@ function read_trim(path) {
 	return c != null ? trim(c) : '';
 }
 
+function file_exists(path) {
+	let p = popen('[ -e ' + sh_quote(path) + ' ] && echo 1 || echo 0', 'r');
+	let v = p ? trim(p.read('all')) : '0';
+	if (p) p.close();
+	return v == '1';
+}
+
+function proc_running(name) {
+	let p = popen('pidof ' + sh_quote(name) + ' >/dev/null 2>&1 && echo 1 || echo 0', 'r');
+	let v = p ? trim(p.read('all')) : '0';
+	if (p) p.close();
+	return v == '1';
+}
+
 function read_json_safe(path) {
 	let c = readfile(path);
 	if (c == null || trim(c) == '') return null;
@@ -329,11 +343,17 @@ if (action == 'sms_send') {
 		exit(0);
 	}
 	let port = get_sms_port();
-	let cmd = 'sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
+	let cmd = '';
+	if (file_exists('/usr/share/5gmodem/smsbridge.sh')) {
+		cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/share/5gmodem/smsbridge.sh send '
+			+ sh_quote(to) + ' ' + sh_quote(text) + ' ' + sh_quote(port) + ' 2>&1';
+	} else {
+		cmd = 'PATH=/usr/sbin:/usr/bin:/sbin:/bin sms_tool -d ' + sh_quote(port) + ' send ' + sh_quote(to) + ' ' + sh_quote(text) + ' 2>&1';
+	}
 	let p = popen(cmd, 'r');
 	let out = p ? trim(p.read('all')) : '';
 	let rc = p ? p.close() : 1;
-	let ok = rc == 0 && !match(uc(out), /ERROR|FAILED|CMS ERROR|CME ERROR/);
+	let ok = rc == 0 && !match(uc(out), /ERROR|FAILED|NO RESPONSE|CMS ERROR|CME ERROR/);
 	printf("%J\n", { ok: ok, port: port, output: out });
 	exit(0);
 }
@@ -772,20 +792,6 @@ if (action == 'watchdog_clear_log') {
 	writefile('/tmp/dash_watchdog.log', '');
 	printf("%J\n", { ok: true });
 	exit(0);
-}
-
-function file_exists(path) {
-	let p = popen('[ -e ' + sh_quote(path) + ' ] && echo 1 || echo 0', 'r');
-	let v = p ? trim(p.read('all')) : '0';
-	if (p) p.close();
-	return v == '1';
-}
-
-function proc_running(name) {
-	let p = popen('pidof ' + sh_quote(name) + ' >/dev/null 2>&1 && echo 1 || echo 0', 'r');
-	let v = p ? trim(p.read('all')) : '0';
-	if (p) p.close();
-	return v == '1';
 }
 
 if (action == 'services_get') {

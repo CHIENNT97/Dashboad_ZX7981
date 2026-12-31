@@ -9,6 +9,8 @@ if uci -q get 5gmodem.sms >/dev/null 2>&1; then
 	uci -q set 5gmodem.sms.storage='SM'
 	uci -q set 5gmodem.sms.readport="$_atp"
 	uci -q set 5gmodem.sms.sendport="$_atp"
+	uci -q set 5gmodem.sms.prefix='0'
+	uci -q set 5gmodem.sms.pnumber='+84'
 	uci -q commit 5gmodem
 fi
 
