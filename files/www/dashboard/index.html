@@ -178,8 +178,8 @@
   .band-pill {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
-    background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(167,139,250,0.18));
-    border: 1px solid rgba(56,189,248,0.32); color: #bae6fd;
+    background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(167,139,250,0.18));
+    border: 1px solid rgba(var(--accent-rgb), 0.32); color: var(--cyan);
   }
 
   .sig-track {
@@ -237,7 +237,7 @@
     width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
   .tile-ico svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-  .ico-cyan   { background: rgba(56,189,248,0.14); color: var(--cyan); }
+  .ico-cyan   { background: rgba(var(--accent-rgb), 0.14); color: var(--cyan); }
   .ico-violet { background: rgba(167,139,250,0.14); color: var(--violet); }
   .ico-amber  { background: rgba(251,191,36,0.14); color: var(--amber); }
   .ico-green  { background: rgba(52,211,153,0.14); color: var(--green); }
@@ -249,7 +249,7 @@
   /* Wi-Fi Pills & Device List */
   .wifi-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }
   .wifi-pill {
-    background: linear-gradient(145deg, rgba(56,189,248,0.07), rgba(10,16,30,0.75));
+    background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.07), rgba(10,16,30,0.75));
     border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px; min-width: 0;
   }
   .wifi-pill-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.83rem; }
@@ -263,7 +263,7 @@
   }
   .dev-ava {
     width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-    background: rgba(56, 189, 248, 0.11); color: var(--cyan);
+    background: rgba(var(--accent-rgb), 0.11); color: var(--cyan);
     display: flex; align-items: center; justify-content: center;
   }
   .dev-ava.lan { background: rgba(167, 139, 250, 0.12); color: var(--violet); }
@@ -281,8 +281,8 @@
   }
   .seg button { border: none; background: transparent; color: var(--muted); padding: 8px 6px; border-radius: 10px; font-size: 0.8rem; }
   .seg button.active {
-    background: linear-gradient(135deg, rgba(56,189,248,0.2), rgba(167,139,250,0.16));
-    border: 1px solid rgba(56,189,248,0.3); color: #e0f2fe;
+    background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.2), rgba(167,139,250,0.16));
+    border: 1px solid rgba(var(--accent-rgb), 0.3); color: var(--text);
   }
 
   /* Forms & Tags */
@@ -293,7 +293,7 @@
   }
   input:focus, textarea:focus, select:focus {
     border-color: var(--cyan);
-    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
   }
   .lbl { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
   .f-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; }
@@ -310,7 +310,7 @@
   }
   .tag.red   { background: rgba(251, 113, 133, 0.16); color: var(--red); }
   .tag.green { background: rgba(52, 211, 153, 0.16); color: var(--green); }
-  .tag.cyan  { background: rgba(56, 189, 248, 0.16); color: var(--cyan); }
+  .tag.cyan  { background: rgba(var(--accent-rgb), 0.16); color: var(--cyan); }
 
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { padding: 6px 11px; font-size: 0.78rem; background: rgba(22, 32, 54, 0.85); border-radius: 999px; }
@@ -327,7 +327,7 @@
 
   pre.term {
     margin-top: 11px; padding: 11px 13px; border-radius: 12px;
-    background: #040710; border: 1px solid rgba(56, 189, 248, 0.18); color: #6ee7b7;
+    background: #040710; border: 1px solid rgba(var(--accent-rgb), 0.18); color: #6ee7b7;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.78rem; white-space: pre-wrap; word-break: break-word;
     min-height: 145px; max-height: 245px; overflow-y: auto;
