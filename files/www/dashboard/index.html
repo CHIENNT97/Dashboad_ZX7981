@@ -630,6 +630,78 @@
   .band-pill { white-space: nowrap; }
   @media (hover: none) { #smsSendMsg:not(.ok):not(.err) { visibility: hidden; } }
 
+  /* ================= LOGIN GATE ================= */
+  #authGate { display: none; }
+  body.locked { padding: 0; }
+  body.locked .wrap { display: none; }
+  body.locked #authGate {
+    display: flex; position: fixed; inset: 0; z-index: 3000;
+    align-items: center; justify-content: center; padding: 20px;
+    overflow-y: auto;
+  }
+  .gate-card {
+    width: 100%; max-width: 380px; padding: 28px 26px 22px; border-radius: 26px;
+    background: rgba(var(--card-rgb), calc(var(--card-a) + 0.12));
+    backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2);
+    border: 1px solid rgba(var(--accent-rgb), 0.22);
+    box-shadow: inset 0 1px 0 var(--border-hi), 0 30px 70px -25px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0,0,0,0.12);
+    animation: gateIn .35s cubic-bezier(.22,1,.36,1);
+  }
+  @keyframes gateIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+  .gate-card.shake { animation: gateShake .4s ease; }
+  @keyframes gateShake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-7px); } 40%,80% { transform: translateX(7px); } }
+  .gate-logo {
+    width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 20px;
+    display: flex; align-items: center; justify-content: center; color: var(--cyan);
+    background: linear-gradient(140deg, rgba(var(--accent-rgb), 0.35), rgba(var(--accent-rgb), 0.08));
+    border: 1px solid rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 12px 30px -10px rgba(var(--accent-rgb), 0.75);
+  }
+  .gate-logo svg { width: 30px; height: 30px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .gate-head { text-align: center; margin-bottom: 22px; }
+  .gate-head h2 { font-size: 1.28rem; font-weight: 800; letter-spacing: -0.02em; }
+  .gate-head p { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+  .gate-host {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+    padding: 4px 11px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+    background: rgba(var(--accent-rgb), 0.12); color: var(--cyan); border: 1px solid rgba(var(--accent-rgb), 0.25);
+  }
+  .gate-host .dot { width: 7px; height: 7px; }
+  .gate-form { display: grid; gap: 14px; }
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 46px; height: 46px; font-size: 0.95rem; }
+  .pw-eye {
+    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    width: 36px; height: 36px; padding: 0; border: none; background: transparent; color: var(--muted); border-radius: 10px;
+  }
+  .pw-eye:hover { background: rgba(var(--accent-rgb), 0.12); color: var(--cyan); border: none; }
+  .pw-eye:active { transform: translateY(-50%) scale(.95); }
+  .gate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; }
+  .gate-btn { width: 100%; height: 46px; font-size: 0.92rem; border-radius: 14px; }
+  .gate-err {
+    display: none; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px;
+    font-size: 0.8rem; color: var(--red); background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.28);
+  }
+  .gate-err.show { display: flex; }
+  .gate-note {
+    font-size: 0.76rem; color: var(--muted); line-height: 1.5; padding: 10px 12px; border-radius: 12px;
+    background: rgba(var(--accent-rgb), 0.07); border: 1px dashed rgba(var(--accent-rgb), 0.3);
+  }
+  .pw-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .pw-meter i { height: 4px; border-radius: 4px; background: rgba(148, 163, 184, 0.2); transition: background .2s ease; }
+  .pw-meter[data-s="1"] i:nth-child(-n+1) { background: var(--red); }
+  .pw-meter[data-s="2"] i:nth-child(-n+2) { background: var(--amber); }
+  .pw-meter[data-s="3"] i:nth-child(-n+3) { background: var(--green); }
+  .pw-meter[data-s="4"] i { background: var(--green); }
+  .pw-hint { font-size: 0.72rem; color: var(--muted); margin-top: 5px; min-height: 1em; }
+  .gate-foot { margin-top: 18px; text-align: center; font-size: 0.72rem; color: var(--muted); opacity: 0.8; }
+  .gate-wait { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 0 6px; color: var(--muted); font-size: 0.82rem; }
+  .spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(var(--accent-rgb), 0.2); border-top-color: var(--cyan); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn-spin { width: 16px; height: 16px; border-width: 2px; border-color: rgba(0,0,0,0.2); border-top-color: currentColor; }
+  body.light .gate-card { background: rgba(255, 255, 255, 0.86); box-shadow: 0 30px 70px -30px rgba(15, 23, 42, 0.35); }
+  @media (max-width: 480px) { .gate-card { padding: 24px 18px 18px; border-radius: 22px; } }
+
   /* ================= LIGHT MODE OVERRIDES ================= */
   body.light {
     --card2: rgba(241, 245, 249, 0.82);
@@ -730,9 +802,63 @@
   }
 </style>
 </head>
-<body>
+<body class="locked">
 <div id="bgScene"></div>
 <canvas id="bgFx"></canvas>
+<div id="authGate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gate-card" id="gateCard">
+    <div class="gate-logo">
+      <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.3"/></svg>
+    </div>
+    <div class="gate-head">
+      <h2 id="gateTitle">5G Dashboard</h2>
+      <p id="gateSub">Đang kiểm tra phiên đăng nhập...</p>
+      <span class="gate-host"><span class="dot"></span><span id="gateHost">ZX7981PD</span></span>
+    </div>
+
+    <div id="gateWait" class="gate-wait"><div class="spin"></div></div>
+
+    <form id="gateLogin" class="gate-form" style="display:none" autocomplete="on">
+      <input type="text" name="username" value="root" autocomplete="username" hidden />
+      <div>
+        <label class="lbl" for="gatePass">Mật khẩu root</label>
+        <div class="pw-wrap">
+          <input type="password" id="gatePass" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+          <button type="button" class="pw-eye" data-eye="gatePass" title="Hiện / ẩn mật khẩu" aria-label="Hiện / ẩn mật khẩu"></button>
+        </div>
+      </div>
+      <div class="gate-row">
+        <label class="chk"><input type="checkbox" id="gateRemember" /> Ghi nhớ 7 ngày</label>
+      </div>
+      <div class="gate-err" id="gateErr"></div>
+      <button type="submit" class="btn-pri gate-btn" id="gateBtn">Đăng nhập</button>
+    </form>
+
+    <form id="gateSetup" class="gate-form" style="display:none" autocomplete="off">
+      <input type="text" name="username" value="root" autocomplete="username" hidden />
+      <div class="gate-note">Router chưa có mật khẩu. Mật khẩu bạn tạo ở đây là <strong>mật khẩu root</strong>, dùng chung cho Dashboard, LuCI và SSH.</div>
+      <div>
+        <label class="lbl" for="setupPass">Mật khẩu mới</label>
+        <div class="pw-wrap">
+          <input type="password" id="setupPass" autocomplete="new-password" placeholder="Ít nhất 6 ký tự" required />
+          <button type="button" class="pw-eye" data-eye="setupPass" title="Hiện / ẩn mật khẩu" aria-label="Hiện / ẩn mật khẩu"></button>
+        </div>
+        <div class="pw-meter" id="pwMeter" data-s="0"><i></i><i></i><i></i><i></i></div>
+        <div class="pw-hint" id="pwHint"></div>
+      </div>
+      <div>
+        <label class="lbl" for="setupPass2">Nhập lại mật khẩu</label>
+        <div class="pw-wrap">
+          <input type="password" id="setupPass2" autocomplete="new-password" placeholder="Nhập lại để xác nhận" required />
+        </div>
+      </div>
+      <div class="gate-err" id="setupErr"></div>
+      <button type="submit" class="btn-pri gate-btn" id="setupBtn">Tạo mật khẩu &amp; vào Dashboard</button>
+    </form>
+
+    <div class="gate-foot">Phiên được bảo vệ bằng cookie HttpOnly trên router</div>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div class="brand">
@@ -752,6 +878,7 @@
       <button type="button" onclick="openThemeModal()" title="Bộ nền & Chỉnh màu"><svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.66 0-.43-.17-.82-.44-1.12-.26-.29-.43-.67-.43-1.1 0-.92.75-1.62 1.67-1.62H16c3.31 0 6-2.69 6-6 0-4.96-4.48-8.5-10-8.5z"/></svg><span class="hide-sm">Giao diện</span></button>
       <button id="refreshBtn" type="button" title="Làm mới"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span class="hide-sm">Làm mới</span></button>
       <a class="btn" href="/cgi-bin/luci/" target="_blank" title="Mở LuCI"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="hide-sm">LuCI</span></a>
+      <button type="button" class="icon-only" onclick="logoutDash()" title="Đăng xuất" aria-label="Đăng xuất"><svg class="ico" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
     </div>
   </header>
 
@@ -1334,6 +1461,24 @@
 
 <script>
 const API = '/cgi-bin/dashboard-api';
+
+/* ================= AUTH: lock the UI and block API calls until logged in ================= */
+const AUTH_ACTIONS = /[?&]action=(auth_status|login|logout|setup)(&|$)/;
+const _fetch = window.fetch.bind(window);
+window.fetch = async function(input, init) {
+  const url = typeof input === 'string' ? input : (input && input.url) || '';
+  const isApi = url.indexOf(API) !== -1;
+  if (isApi && !AUTH_ACTIONS.test(url) && document.body.classList.contains('locked')) {
+    return new Response('{"ok":false,"auth":false}', { status: 401, headers: { 'Content-Type': 'application/json' } });
+  }
+  const r = await _fetch(input, init);
+  if (isApi && r.status === 401 && !AUTH_ACTIONS.test(url)) {
+    let setup = false;
+    try { setup = !!(await r.clone().json()).setup; } catch (e) {}
+    showGate(setup ? 'setup' : 'login', 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+  }
+  return r;
+};
 let prevNet = null;
 let prevCpu = null;
 const $ = id => document.getElementById(id);
@@ -2765,12 +2910,153 @@ async function saveMwan3() {
 }
 window.saveMwan3 = saveMwan3;
 
-load();
-setInterval(() => {
+/* ================= LOGIN GATE ================= */
+const EYE_ON = '<svg class="ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg class="ico" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+let dashStarted = false;
+
+document.querySelectorAll('.pw-eye').forEach(b => {
+  b.innerHTML = EYE_ON;
+  b.addEventListener('click', () => {
+    const inp = $(b.dataset.eye);
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.innerHTML = show ? EYE_OFF : EYE_ON;
+    inp.focus();
+  });
+});
+
+function gateError(id, msg) {
+  const el = $(id);
+  el.textContent = msg || '';
+  el.classList.toggle('show', !!msg);
+  if (msg) {
+    const card = $('gateCard');
+    card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+  }
+}
+
+function gateBusy(btn, busy, label) {
+  btn.disabled = busy;
+  btn.innerHTML = busy ? '<span class="spin btn-spin"></span>' + label : label;
+}
+
+function showGate(mode, msg) {
+  document.body.classList.add('locked');
+  $('gateWait').style.display = mode === 'wait' ? '' : 'none';
+  $('gateLogin').style.display = mode === 'login' ? '' : 'none';
+  $('gateSetup').style.display = mode === 'setup' ? '' : 'none';
+  $('gateTitle').textContent = mode === 'setup' ? 'Tạo mật khẩu quản trị' : (mode === 'login' ? 'Đăng nhập' : '5G Dashboard');
+  $('gateSub').textContent = mode === 'setup' ? 'Bước bắt buộc trước khi dùng Dashboard'
+    : (mode === 'login' ? 'Dùng mật khẩu root của router (giống LuCI)' : 'Đang kiểm tra phiên đăng nhập...');
+  gateError('gateErr', mode === 'login' ? (msg || '') : '');
+  gateError('setupErr', '');
+  setTimeout(() => { const f = mode === 'setup' ? $('setupPass') : $('gatePass'); if (f && mode !== 'wait') f.focus(); }, 60);
+}
+
+function startDashboard() {
+  document.body.classList.remove('locked');
+  $('gatePass').value = '';
+  if (dashStarted) {
+    load();
+    const active = document.querySelector('.tabs .tab-btn.active');
+    if (active) active.click();
+    return;
+  }
+  dashStarted = true;
   load();
-  if ($('tabWatchdog').style.display !== 'none') loadWatchdog(false);
-  if ($('tabServices').style.display !== 'none') { loadServices(false); loadMwan3(false); }
-}, 2000);
+  setInterval(() => {
+    if (document.body.classList.contains('locked')) return;
+    load();
+    if ($('tabWatchdog').style.display !== 'none') loadWatchdog(false);
+    if ($('tabServices').style.display !== 'none') { loadServices(false); loadMwan3(false); }
+  }, 2000);
+}
+
+async function authBoot() {
+  showGate('wait');
+  try {
+    const d = await _fetch(`${API}?action=auth_status`, { cache: 'no-store' }).then(r => r.json());
+    if (d.host) $('gateHost').textContent = d.host;
+    if (d.theme && d.theme.id && !localStorage.getItem('dash_theme_v1')) applyThemeState(d.theme, false);
+    if (d.auth) return startDashboard();
+    showGate(d.setup ? 'setup' : 'login');
+  } catch (e) {
+    showGate('login', 'Không kết nối được router. Kiểm tra mạng rồi thử lại.');
+  }
+}
+
+$('gateLogin').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const pass = $('gatePass').value;
+  if (!pass) { gateError('gateErr', 'Nhập mật khẩu.'); return; }
+  gateBusy($('gateBtn'), true, 'Đang đăng nhập...');
+  gateError('gateErr', '');
+  try {
+    const r = await _fetch(`${API}?action=login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'root', password: pass, remember: $('gateRemember').checked })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (d.ok) return startDashboard();
+    if (d.setup) return showGate('setup');
+    gateError('gateErr', d.error || `Đăng nhập thất bại (HTTP ${r.status})`);
+    $('gatePass').select();
+  } catch (e) {
+    gateError('gateErr', 'Không kết nối được router: ' + e.message);
+  } finally {
+    gateBusy($('gateBtn'), false, 'Đăng nhập');
+  }
+});
+
+function pwStrength(p) {
+  let s = 0;
+  if (p.length >= 6) s++;
+  if (p.length >= 10) s++;
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++;
+  if (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)) s++;
+  return p ? Math.max(1, s) : 0;
+}
+$('setupPass').addEventListener('input', () => {
+  const p = $('setupPass').value, s = pwStrength(p);
+  $('pwMeter').dataset.s = s;
+  $('pwHint').textContent = !p ? '' : p.length < 6 ? 'Quá ngắn — cần ít nhất 6 ký tự'
+    : ['', 'Yếu', 'Trung bình', 'Khá mạnh', 'Mạnh'][s];
+});
+
+$('gateSetup').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const p1 = $('setupPass').value, p2 = $('setupPass2').value;
+  if (p1.length < 6) { gateError('setupErr', 'Mật khẩu cần ít nhất 6 ký tự.'); return; }
+  if (p1 !== p2) { gateError('setupErr', 'Hai mật khẩu không khớp.'); $('setupPass2').select(); return; }
+  gateBusy($('setupBtn'), true, 'Đang lưu mật khẩu...');
+  gateError('setupErr', '');
+  try {
+    const r = await _fetch(`${API}?action=setup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: p1 })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (d.ok) {
+      $('setupPass').value = $('setupPass2').value = '';
+      return d.auth ? startDashboard() : showGate('login');
+    }
+    if (r.status === 403) return showGate('login', d.error);
+    gateError('setupErr', d.error || `Không đặt được mật khẩu (HTTP ${r.status})`);
+  } catch (e) {
+    gateError('setupErr', 'Không kết nối được router: ' + e.message);
+  } finally {
+    gateBusy($('setupBtn'), false, 'Tạo mật khẩu &amp; vào Dashboard');
+  }
+});
+
+async function logoutDash() {
+  try { await _fetch(`${API}?action=logout`, { cache: 'no-store' }); } catch (e) {}
+  showGate('login');
+}
+window.logoutDash = logoutDash;
+
+authBoot();
 </script>
 </body>
 </html>

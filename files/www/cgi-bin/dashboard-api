@@ -1,5 +1,6 @@
 #!/usr/bin/ucode
 import { readfile, writefile, unlink, popen, stdin, stdout, glob } from 'fs';
+import * as ubus_mod from 'ubus';
 
 function sh_quote(s) {
 	return "'" + replace(s + '', "'", "'\\''") + "'";
@@ -270,7 +271,167 @@ function get_clients(station_map, blocked_map) {
 let qs = parse_query(getenv('QUERY_STRING'));
 let action = qs.action || 'status';
 
-printf("Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n");
+/* ================= AUTH =================
+ * Login uses the router's own accounts (rpcd/ubus session.login, same password
+ * as LuCI/SSH). The session id lives in an HttpOnly cookie; every action except
+ * auth_status/login/logout needs a valid session that we tagged as ours. */
+const SID_COOKIE = 'dash_sid';
+const FAIL_FILE = '/tmp/dash_auth_fail.json';
+const FAIL_MAX = 5;
+const FAIL_LOCK = 300;
+
+function json_headers(extra) {
+	printf("Content-Type: application/json\r\nCache-Control: no-store\r\n%s\r\n", extra || '');
+}
+
+function get_cookie(name) {
+	for (let part in split(getenv('HTTP_COOKIE') || '', ';')) {
+		part = trim(part);
+		let i = index(part, '=');
+		if (i > 0 && substr(part, 0, i) == name) return substr(part, i + 1);
+	}
+	return '';
+}
+
+let ubus_conn = ubus_mod.connect();
+
+function session_ok(sid) {
+	if (!ubus_conn || !match(sid, /^[0-9a-f]{32}$/)) return null;
+	let r = ubus_conn.call('session', 'get', { ubus_rpc_session: sid, keys: ['dash', 'dash_user'] });
+	return (r && r.values && r.values.dash == true) ? (r.values.dash_user || 'root') : null;
+}
+
+function cookie_header(sid, max_age) {
+	let c = SID_COOKIE + '=' + sid + '; Path=/; HttpOnly; SameSite=Strict';
+	if (max_age != null) c += '; Max-Age=' + max_age;
+	return 'Set-Cookie: ' + c + '\r\n';
+}
+
+function fail_load() {
+	let d = read_json_safe(FAIL_FILE);
+	return type(d) == 'object' ? d : {};
+}
+
+// rpcd accepts any password for an account whose shadow entry is empty, so
+// until root has a password the dashboard only offers the "create password" step.
+function root_has_password() {
+	for (let line in split(readfile('/etc/shadow') || '', '\n')) {
+		if (substr(line, 0, 5) == 'root:') {
+			let f = split(line, ':')[1] || '';
+			return f != '';
+		}
+	}
+	return true;
+}
+
+function start_session(user, pass, remember) {
+	let ttl = remember ? 7 * 86400 : 12 * 3600;
+	let r = ubus_conn ? ubus_conn.call('session', 'login', { username: user, password: pass, timeout: ttl }) : null;
+	let sid = r ? r.ubus_rpc_session : null;
+	if (!sid) return null;
+	ubus_conn.call('session', 'set', { ubus_rpc_session: sid, values: { dash: true, dash_user: user } });
+	return { sid: sid, ttl: ttl };
+}
+
+let client_ip = getenv('REMOTE_ADDR') || 'local';
+let need_setup = !root_has_password();
+let cur_sid = get_cookie(SID_COOKIE);
+let cur_user = need_setup ? null : session_ok(cur_sid);
+
+if (action == 'auth_status') {
+	json_headers();
+	printf("%J\n", {
+		ok: true, auth: cur_user != null, user: cur_user, setup: need_setup,
+		host: trim(readfile('/proc/sys/kernel/hostname') || ''),
+		theme: read_json_safe('/etc/dashboard-theme.json')
+	});
+	exit(0);
+}
+
+if (action == 'setup') {
+	if (!need_setup) {
+		json_headers('Status: 403 Forbidden\r\n');
+		printf("%J\n", { ok: false, error: 'Mật khẩu đã được đặt, hãy đăng nhập.' });
+		exit(0);
+	}
+	let d = null;
+	try { d = json(stdin.read('all') || ''); } catch (e) {}
+	let pass = d && d.password != null ? d.password + '' : '';
+	if (length(pass) < 6 || length(pass) > 128 || match(pass, /[\r\n]/)) {
+		json_headers('Status: 400 Bad Request\r\n');
+		printf("%J\n", { ok: false, error: 'Mật khẩu cần từ 6 đến 128 ký tự.' });
+		exit(0);
+	}
+	let r = ubus_conn ? ubus_conn.call('luci', 'setPassword', { username: 'root', password: pass }) : null;
+	if (!r || !r.result || !root_has_password()) {
+		json_headers('Status: 500 Internal Server Error\r\n');
+		printf("%J\n", { ok: false, error: 'Không đặt được mật khẩu root.' });
+		exit(0);
+	}
+	let ses = start_session('root', pass, false);
+	json_headers(ses ? cookie_header(ses.sid, null) : '');
+	printf("%J\n", { ok: true, user: 'root', auth: ses != null });
+	exit(0);
+}
+
+if (action == 'login') {
+	if (need_setup) {
+		json_headers('Status: 403 Forbidden\r\n');
+		printf("%J\n", { ok: false, setup: true, error: 'Cần tạo mật khẩu trước.' });
+		exit(0);
+	}
+	let d = null;
+	try { d = json(stdin.read('all') || ''); } catch (e) {}
+	let user = d && d.username ? trim(d.username + '') : 'root';
+	let pass = d && d.password != null ? d.password + '' : '';
+	let remember = !!(d && d.remember);
+	let now = time();
+	let fails = fail_load();
+	let f = fails[client_ip] || { n: 0, t: 0 };
+	if (f.n >= FAIL_MAX && now - f.t < FAIL_LOCK) {
+		json_headers('Status: 429 Too Many Requests\r\n');
+		printf("%J\n", { ok: false, error: sprintf('Sai mật khẩu quá nhiều lần. Thử lại sau %d giây.', FAIL_LOCK - (now - f.t)) });
+		exit(0);
+	}
+	if (now - f.t >= FAIL_LOCK) f = { n: 0, t: 0 };
+	if (!match(user, /^[A-Za-z0-9_.-]{1,32}$/) || pass == '' || length(pass) > 256 || !ubus_conn) {
+		json_headers('Status: 400 Bad Request\r\n');
+		printf("%J\n", { ok: false, error: 'Nhập tài khoản và mật khẩu.' });
+		exit(0);
+	}
+	let ses = start_session(user, pass, remember);
+	if (!ses) {
+		f = { n: f.n + 1, t: now };
+		fails[client_ip] = f;
+		writefile(FAIL_FILE, sprintf("%J", fails));
+		sleep(800);
+		let left = FAIL_MAX - f.n;
+		json_headers('Status: 401 Unauthorized\r\n');
+		printf("%J\n", { ok: false, error: left > 0
+			? sprintf('Sai tài khoản hoặc mật khẩu (còn %d lần thử).', left)
+			: sprintf('Sai mật khẩu quá nhiều lần. Thử lại sau %d giây.', FAIL_LOCK) });
+		exit(0);
+	}
+	if (fails[client_ip]) { delete fails[client_ip]; writefile(FAIL_FILE, sprintf("%J", fails)); }
+	json_headers(cookie_header(ses.sid, remember ? ses.ttl : null));
+	printf("%J\n", { ok: true, user: user });
+	exit(0);
+}
+
+if (action == 'logout') {
+	if (cur_user != null) ubus_conn.call('session', 'destroy', { ubus_rpc_session: cur_sid });
+	json_headers(cookie_header('', 0));
+	printf("%J\n", { ok: true });
+	exit(0);
+}
+
+if (cur_user == null) {
+	json_headers('Status: 401 Unauthorized\r\n');
+	printf("%J\n", { ok: false, auth: false, setup: need_setup, error: 'Chưa đăng nhập' });
+	exit(0);
+}
+
+json_headers();
 
 if (action == 'ping') {
 	let host = qs.host || '1.1.1.1';
