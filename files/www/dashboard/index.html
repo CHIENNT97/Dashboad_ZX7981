@@ -459,6 +459,177 @@
   .sw:hover { transform: scale(1.14); }
   input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 
+  /* ================= REFRESH: consistent spacing, controls & surfaces ================= */
+  body { font-size: 15px; line-height: 1.5; }
+  .wrap { max-width: 1080px; }
+  ::selection { background: rgba(var(--accent-rgb), 0.35); }
+  * { scrollbar-width: thin; scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent; }
+
+  /* Surfaces */
+  .card, header, .tile {
+    border-color: rgba(var(--accent-rgb), 0.16);
+    box-shadow: inset 0 1px 0 var(--border-hi), 0 1px 0 rgba(0,0,0,0.15), 0 18px 40px -22px rgba(0, 0, 0, 0.75);
+  }
+  .card { border-radius: 20px; padding: 18px; }
+  .tile { border-radius: 18px; padding: 14px; gap: 2px; transition: transform .18s ease, border-color .18s ease; }
+  .tile:hover { transform: translateY(-2px); border-color: rgba(var(--accent-rgb), 0.32); }
+  .mt { margin-top: 14px; }
+  .grid-2 { gap: 14px; }
+  .tiles-4 { gap: 12px; margin-top: 14px; }
+  .grid-2 > .f-grid { gap: 14px; }
+
+  /* Header */
+  header { padding: 12px 16px; border-radius: 20px; margin-bottom: 14px; }
+  .brand-logo {
+    width: 40px; height: 40px; border-radius: 13px;
+    background: linear-gradient(140deg, rgba(var(--accent-rgb), 0.32), rgba(var(--accent-rgb), 0.08));
+    box-shadow: 0 6px 18px -8px rgba(var(--accent-rgb), 0.7);
+  }
+  h1 { font-size: 1rem; }
+  .sub { font-size: 0.76rem; }
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .actions button, .actions a.btn { height: 36px; padding: 0 12px; }
+  .actions .icon-only { width: 36px; padding: 0; }
+
+  /* Section titles */
+  .title-row { margin-bottom: 14px; min-height: 30px; flex-wrap: wrap; }
+  .title {
+    display: inline-block; position: relative; padding-left: 12px;
+    font-size: 0.74rem; letter-spacing: 0.08em; color: var(--text); opacity: 0.86;
+  }
+  .title::before {
+    content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    width: 4px; height: 14px; border-radius: 4px;
+    background: linear-gradient(180deg, var(--cyan), rgba(var(--accent-rgb), 0.35));
+  }
+  .title .sub { opacity: 0.85; letter-spacing: 0; font-weight: 600; }
+  .row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  /* Buttons */
+  button, a.btn { height: 38px; padding: 0 14px; border-radius: 12px; font-size: 0.82rem; white-space: nowrap; }
+  button:disabled { opacity: 0.55; cursor: progress; transform: none; }
+  button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .btn-pri { padding: 0 16px; }
+  .btn-del, .btn-ok { height: 32px; padding: 0 12px; }
+  .btn-sm, .title-row button, .title-row a.btn { height: 30px; padding: 0 11px; font-size: 0.76rem; border-radius: 10px; }
+  .btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 10px; }
+  .chips button { height: 32px; padding: 0 13px; font-size: 0.78rem; }
+  .chips button:hover { color: var(--cyan); }
+
+  /* Desktop tab bar as one segmented control */
+  .tabs {
+    padding: 6px; gap: 4px; border-radius: 18px; margin-bottom: 14px;
+    background: rgba(var(--card-rgb), var(--card-a));
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(var(--accent-rgb), 0.16);
+    box-shadow: inset 0 1px 0 var(--border-hi), 0 12px 30px -20px rgba(0,0,0,0.8);
+  }
+  .tab-btn { flex: 1; height: 42px; background: transparent; border-color: transparent; border-radius: 13px; gap: 7px; }
+  .tab-btn:hover { background: rgba(var(--accent-rgb), 0.1); border-color: transparent; color: var(--text); }
+  .tab-btn.active:hover { background: var(--cyan); color: var(--on-accent); }
+
+  /* Inputs */
+  input[type="text"], input[type="password"], input[type="tel"], input[type="number"], select {
+    height: 40px; padding: 0 12px; border-radius: 12px;
+  }
+  textarea { border-radius: 12px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+  input[type="text"], input[type="password"], input[type="tel"], input[type="number"], textarea, select {
+    border-color: rgba(148, 163, 184, 0.18);
+  }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.75; }
+  select {
+    appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center;
+  }
+  .lbl { font-size: 0.74rem; margin-bottom: 6px; }
+  .f-grid { gap: 13px; }
+
+  /* Tags */
+  .tag { padding: 3px 9px; font-size: 0.7rem; line-height: 1.3; }
+
+  /* Speed & signal */
+  .speed-box { border-radius: 16px; padding: 14px 16px; }
+  .speed-val { font-size: 1.7rem; }
+  .speed-grid { gap: 12px; padding-bottom: 16px; margin-bottom: 16px; }
+  .band-card { border-radius: 15px; padding: 12px; }
+  .rf-mini, .band-rf div { border-radius: 10px; }
+
+  /* Device list */
+  .dev-item { border-radius: 14px; padding: 10px 12px; transition: border-color .15s ease; }
+  .dev-item:hover { border-color: rgba(var(--accent-rgb), 0.28); }
+  .wifi-pill { border-radius: 14px; padding: 11px 13px; }
+
+  /* Terminal */
+  pre.term { border-radius: 14px; background: rgba(3, 6, 14, 0.92); padding: 12px 14px; line-height: 1.55; }
+
+  /* ---------- SMS ---------- */
+  .sms-compose { display: grid; gap: 12px; }
+  .sms-field { position: relative; }
+  .sms-count {
+    position: absolute; right: 10px; bottom: 8px; font-size: 0.7rem; color: var(--muted);
+    background: rgba(var(--card-rgb), 0.85); padding: 1px 7px; border-radius: 999px; pointer-events: none;
+  }
+  .sms-count.over { color: var(--red); }
+  .sms-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .sms-status { font-size: 0.78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .sms-status.ok { color: var(--green); }
+  .sms-status.err { color: var(--red); }
+  .sms-hint { font-size: 0.72rem; color: var(--muted); }
+  #smsText { min-height: 110px; padding-bottom: 28px; }
+
+  .sms-inbox { display: grid; gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 2px; margin-right: -2px; }
+  .sms-item {
+    display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 11px;
+    padding: 12px; margin: 0; border-radius: 16px;
+    background: var(--card2); border: 1px solid rgba(148,163,184,0.1);
+    transition: border-color .15s ease;
+  }
+  .sms-item:hover { border-color: rgba(var(--accent-rgb), 0.3); }
+  .sms-ava {
+    width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 0.92rem; color: var(--cyan);
+    background: linear-gradient(140deg, rgba(var(--accent-rgb), 0.28), rgba(var(--accent-rgb), 0.08));
+    border: 1px solid rgba(var(--accent-rgb), 0.25);
+  }
+  .sms-body { min-width: 0; }
+  .sms-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 0.76rem; color: var(--muted); }
+  .sms-from { font-size: 0.88rem; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sms-time { margin-left: auto; white-space: nowrap; }
+  .sms-msg { font-size: 0.86rem; line-height: 1.55; color: var(--text); opacity: 0.92; }
+  .sms-item .btn-del { width: 28px; height: 28px; padding: 0; border-radius: 9px; opacity: 0; transition: opacity .15s ease; }
+  .sms-item:hover .btn-del, .sms-item .btn-del:focus-visible { opacity: 1; }
+  .sms-item .btn-del svg { width: 14px; height: 14px; }
+  .empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: 34px 12px; text-align: center; color: var(--muted); font-size: 0.82rem;
+  }
+  .empty svg { width: 34px; height: 34px; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: 0.6; }
+  .skel { height: 62px; border-radius: 16px; background: linear-gradient(90deg, var(--card2), rgba(var(--accent-rgb), 0.08), var(--card2)); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @media (hover: none) { .sms-item .btn-del { opacity: 1; } }
+
+  @media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .card { padding: 14px; border-radius: 18px; }
+    header { border-radius: 18px; }
+    .tabs { padding: 5px 6px; }
+    .tab-btn { flex: 0 0 auto; height: auto; }
+    .tab-btn:hover { background: transparent; }
+    .tab-btn.active:hover { background: rgba(var(--accent-rgb), 0.2); }
+    .actions button, .actions a.btn { height: 34px; }
+    .actions .icon-only { width: 34px; }
+    .speed-val { font-size: 1.35rem; }
+    input[type="text"], input[type="password"], input[type="tel"], input[type="number"], select { height: 44px; }
+    .sms-inbox { max-height: none; }
+    header { padding: 9px 10px 9px 12px; }
+    .brand-logo { display: none; }
+    .actions { gap: 5px; }
+    .actions button, .actions a.btn { height: 32px; min-height: 32px; }
+    .actions .icon-only, .actions button:has(.hide-sm), .actions a.btn:has(.hide-sm) { width: 32px; padding: 0; }
+  }
+  .band-pill { white-space: nowrap; }
+  @media (hover: none) { #smsSendMsg:not(.ok):not(.err) { visibility: hidden; } }
+
   /* ================= LIGHT MODE OVERRIDES ================= */
   body.light {
     --card2: rgba(241, 245, 249, 0.82);
@@ -541,6 +712,11 @@
     background: #f8fafc; border-color: rgba(15, 23, 42, 0.12);
   }
   body.light .th-name { color: #0f172a; }
+  body.light .sms-ava { background: rgba(var(--accent-rgb), 0.12); }
+  body.light .sms-count { background: rgba(255,255,255,0.9); }
+  body.light pre.term { background: #0b1220; }
+  body.light .tabs { background: rgba(255, 255, 255, 0.72); border-color: rgba(var(--accent-rgb), 0.22); }
+  body.light .tab-btn:not(.active) { background: transparent; }
   @media (max-width: 768px), (hover: none) and (pointer: coarse) {
     body.light .tabs {
       background: rgba(255, 255, 255, 0.92);
@@ -572,10 +748,10 @@
       </div>
     </div>
     <div class="actions">
-      <button type="button" id="modeBtn" onclick="toggleLightDark()" title="Đổi nền Sáng / Tối">🌙</button>
-      <button type="button" onclick="openThemeModal()" title="Bộ nền & Chỉnh màu">🎨 <span class="hide-sm">Giao diện</span></button>
-      <button id="refreshBtn" type="button" title="Làm mới">↻ <span class="hide-sm">Làm mới</span></button>
-      <a class="btn" href="/cgi-bin/luci/" target="_blank">LuCI</a>
+      <button type="button" id="modeBtn" class="icon-only" onclick="toggleLightDark()" title="Đổi nền Sáng / Tối" aria-label="Đổi nền Sáng / Tối"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+      <button type="button" onclick="openThemeModal()" title="Bộ nền & Chỉnh màu"><svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.66 0-.43-.17-.82-.44-1.12-.26-.29-.43-.67-.43-1.1 0-.92.75-1.62 1.67-1.62H16c3.31 0 6-2.69 6-6 0-4.96-4.48-8.5-10-8.5z"/></svg><span class="hide-sm">Giao diện</span></button>
+      <button id="refreshBtn" type="button" title="Làm mới"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span class="hide-sm">Làm mới</span></button>
+      <a class="btn" href="/cgi-bin/luci/" target="_blank" title="Mở LuCI"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="hide-sm">LuCI</span></a>
     </div>
   </header>
 
@@ -680,7 +856,7 @@
     <div class="card mt">
       <div class="title-row">
         <span class="title">Wi-Fi & Thiết bị (<span id="clientCount">0</span>)</span>
-        <button type="button" style="padding:4px 10px;font-size:0.74rem" onclick="switchTab('wifi')">Quản lý →</button>
+        <button type="button" class="btn-sm" onclick="switchTab('wifi')">Quản lý →</button>
       </div>
       <div id="wifiList" class="wifi-pills"></div>
       <div id="clients" class="dev-list"><div class="sub">Đang tải...</div></div>
@@ -816,13 +992,28 @@
   <div id="tabSms" class="pane-anim" style="display:none">
     <div class="grid-2">
       <div class="card">
-        <div class="title-row"><span class="title">Gửi tin nhắn SMS</span></div>
-        <div class="f-grid">
-          <input id="smsTo" type="tel" inputmode="tel" placeholder="Số điện thoại (VD: 0901234567, 900)" />
-          <textarea id="smsText" rows="3" placeholder="Nội dung tin nhắn..."></textarea>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-            <span id="smsSendMsg" class="sub"></span>
-            <button id="smsSendBtn" type="button" class="btn-pri">Gửi SMS</button>
+        <div class="title-row"><span class="title">Soạn tin nhắn</span></div>
+        <div class="sms-compose">
+          <div>
+            <label class="lbl" for="smsTo">Người nhận</label>
+            <input id="smsTo" type="tel" inputmode="tel" placeholder="VD: 0901234567 hoặc 888" autocomplete="off" />
+          </div>
+          <div class="chips">
+            <button type="button" onclick="smsQuick('888','')">Tổng đài 888</button>
+            <button type="button" onclick="smsQuick('','')">Xoá</button>
+          </div>
+          <div>
+            <label class="lbl" for="smsText">Nội dung</label>
+            <div class="sms-field">
+              <textarea id="smsText" rows="4" maxlength="600" placeholder="Nhập nội dung tin nhắn..."></textarea>
+              <span class="sms-count num" id="smsCount">0 / 160</span>
+            </div>
+          </div>
+          <div class="sms-foot">
+            <span id="smsSendMsg" class="sms-status">Ctrl + Enter để gửi nhanh</span>
+            <button id="smsSendBtn" type="button" class="btn-pri">
+              <svg class="ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>Gửi SMS
+            </button>
           </div>
         </div>
       </div>
@@ -830,12 +1021,12 @@
       <div class="card">
         <div class="title-row">
           <span class="title">Hộp thư đến <span id="smsStorage" class="sub" style="text-transform:none"></span></span>
-          <div style="display:flex;gap:6px">
-            <button id="smsReloadBtn" type="button" style="padding:5px 10px;font-size:0.76rem">Tải lại</button>
-            <button id="smsDelAllBtn" type="button" class="btn-del">Xóa hết</button>
+          <div class="row-actions">
+            <button id="smsReloadBtn" type="button" class="btn-icon" title="Tải lại" aria-label="Tải lại"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+            <button id="smsDelAllBtn" type="button" class="btn-del">Xoá hết</button>
           </div>
         </div>
-        <div id="smsList"><div class="sub">Đang tải tin nhắn...</div></div>
+        <div id="smsList" class="sms-inbox"><div class="skel"></div><div class="skel"></div></div>
       </div>
     </div>
   </div>
@@ -883,8 +1074,8 @@
                 <option value="gtsn">Fibocom QCOM (AT+GTSN)</option>
                 <option value="lctsn">Fibocom LTE (AT+LCTSN)</option>
               </select>
-              <button type="button" onclick="genRandomImei()">🎲 Ngẫu nhiên</button>
-              <button type="button" onclick="loadImei()">🔄 Đọc</button>
+              <button type="button" onclick="genRandomImei()">Ngẫu nhiên</button>
+              <button type="button" onclick="loadImei()">Đọc lại</button>
             </div>
             <label class="chk"><input type="checkbox" id="imeiReboot" checked /> Tự reset card sóng (AT+CFUN=1,1) sau khi đổi</label>
             <div class="sub" id="imeiMsg">Hỗ trợ chuẩn QModem (FM350-GL dùng AT+EGMREXT=1,7).</div>
@@ -895,7 +1086,7 @@
       <div class="card">
         <div class="title-row">
           <span class="title">Lệnh AT+ Modem</span>
-          <button type="button" style="padding:4px 9px;font-size:0.74rem" onclick="$('atOut').textContent='Sẵn sàng gửi lệnh AT...'">Xóa log</button>
+          <button type="button" onclick="$('atOut').textContent='Sẵn sàng gửi lệnh AT...'">Xóa log</button>
         </div>
         <div class="f-grid">
           <div class="at-bar">
@@ -994,8 +1185,8 @@
           <div class="title-row">
             <span class="title">Nhật Ký Watchdog</span>
             <div style="display:flex;gap:6px">
-              <button type="button" style="padding:4px 9px;font-size:0.74rem" onclick="loadWatchdog(true)">Tải lại</button>
-              <button type="button" class="btn-del" style="padding:4px 9px;font-size:0.74rem" onclick="clearWatchdogLog()">Xóa log</button>
+              <button type="button" onclick="loadWatchdog(true)">Tải lại</button>
+              <button type="button" class="btn-del" onclick="clearWatchdogLog()">Xóa log</button>
             </div>
           </div>
           <pre class="term" id="wdLog" style="min-height:130px;max-height:220px">Chưa có nhật ký...</pre>
@@ -1041,7 +1232,7 @@
           </div>
           <div class="sub" id="aghInfo"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
-            <a class="btn" id="aghOpenBtn" href="#" target="_blank" style="padding:7px 12px;font-size:0.78rem">Mở Web AGH ↗</a>
+            <a class="btn btn-sm" id="aghOpenBtn" href="#" target="_blank">Mở Web AGH ↗</a>
             <div style="display:flex;align-items:center;gap:8px">
               <span id="aghMsg" class="sub"></span>
               <button type="button" class="btn-pri" id="aghSaveBtn" onclick="saveAgh()">Lưu AGH</button>
@@ -1075,7 +1266,7 @@
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <input type="text" id="tsAuthUrlInput" readonly style="flex:1;min-width:160px;font-size:0.78rem" />
               <button type="button" onclick="copyTsLink()">Copy</button>
-              <a class="btn btn-pri" id="tsAuthLink" href="#" target="_blank" style="padding:7px 12px;font-size:0.78rem">Đăng nhập ↗</a>
+              <a class="btn btn-pri btn-sm" id="tsAuthLink" href="#" target="_blank">Đăng nhập ↗</a>
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
@@ -1645,37 +1836,86 @@ async function sendAt(preset, needConfirm) {
 }
 window.sendAt = sendAt;
 
+const SMS_EMPTY = '<div class="empty"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chưa có tin nhắn nào</div>';
+const TRASH_ICO = '<svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+
+function smsTimeLabel(ts) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(ts || '');
+  if (!m) return ts || '';
+  const now = new Date();
+  const sameDay = +m[1] === now.getFullYear() && +m[2] === now.getMonth() + 1 && +m[3] === now.getDate();
+  return sameDay ? `${m[4]}:${m[5]}` : `${m[3]}/${m[2]} ${m[4]}:${m[5]}`;
+}
+
+function smsStorageLabel(st, n) {
+  const m = /used:\s*(\d+),\s*total:\s*(\d+)/.exec(st || '');
+  return m ? `· ${n} tin · SIM ${m[1]}/${m[2]}` : (n ? `· ${n} tin` : '');
+}
+
 async function loadSms() {
-  $('smsList').innerHTML = '<div class="sub">Đang tải tin nhắn...</div>';
+  if (!$('smsList').children.length || $('smsList').querySelector('.empty')) {
+    $('smsList').innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  }
   try {
     const r = await fetch(`${API}?action=sms_list`, { cache: 'no-store' });
     const d = await r.json();
-    $('smsStorage').textContent = d.status ? `(${d.status})` : '';
-    const msgs = (d.msg || []).slice().reverse();
+    const msgs = (d.msg || []).slice().sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+    $('smsStorage').textContent = smsStorageLabel(d.status, msgs.length);
     $('smsBadge').textContent = msgs.length;
-    if (!msgs.length) {
-      $('smsList').innerHTML = '<div class="sub">Không có tin nhắn nào.</div>';
-      return;
-    }
-    $('smsList').innerHTML = msgs.map(m => `
+    if (!msgs.length) { $('smsList').innerHTML = SMS_EMPTY; return; }
+    $('smsList').innerHTML = msgs.map(m => {
+      const from = String(m.sender || 'Không rõ');
+      const ava = (from.replace(/^\+/, '').trim()[0] || '?').toUpperCase();
+      const part = m.total > 1 ? ` <span class="tag">${Number(m.part) || 1}/${Number(m.total)}</span>` : '';
+      return `
       <div class="sms-item">
-        <div class="sms-meta">
-          <span><strong style="color:var(--text)">${esc(m.sender || 'Unknown')}</strong> • ${esc(m.timestamp || '')}</span>
-          <button type="button" class="btn-del" onclick="delSms(${Number(m.index)})">Xóa</button>
+        <div class="sms-ava">${esc(ava)}</div>
+        <div class="sms-body">
+          <div class="sms-meta">
+            <span class="sms-from">${esc(from)}</span>${part}
+            <span class="sms-time num" title="${esc(m.timestamp || '')}">${esc(smsTimeLabel(m.timestamp))}</span>
+            <button type="button" class="btn-del" title="Xoá tin" aria-label="Xoá tin" onclick="delSms(${Number(m.index)})">${TRASH_ICO}</button>
+          </div>
+          <div class="sms-msg">${esc(m.content || '')}</div>
         </div>
-        <div class="sms-msg">${esc(m.content || '')}</div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   } catch (e) {
-    $('smsList').innerHTML = `<div class="sub" style="color:var(--red)">Lỗi tải SMS: ${esc(e.message)}</div>`;
+    $('smsList').innerHTML = `<div class="empty" style="color:var(--red)">Lỗi tải SMS: ${esc(e.message)}</div>`;
   }
 }
+
+function smsSetStatus(text, cls) {
+  const el = $('smsSendMsg');
+  el.textContent = text;
+  el.className = 'sms-status' + (cls ? ' ' + cls : '');
+}
+
+function smsUpdateCount() {
+  const t = $('smsText').value;
+  const ucs2 = /[^\x00-\x7F]/.test(t);
+  const per = ucs2 ? 70 : 160, multi = ucs2 ? 67 : 153;
+  const parts = t.length <= per ? 1 : Math.ceil(t.length / multi);
+  const lim = parts === 1 ? per : parts * multi;
+  const el = $('smsCount');
+  el.textContent = `${t.length} / ${lim}${parts > 1 ? ` · ${parts} tin` : ''}`;
+  el.classList.toggle('over', t.length > 600);
+}
+
+function smsQuick(to, text) {
+  $('smsTo').value = to;
+  $('smsText').value = text;
+  smsUpdateCount();
+  (to ? $('smsText') : $('smsTo')).focus();
+}
+window.smsQuick = smsQuick;
 
 async function sendSms() {
   const to = $('smsTo').value.trim();
   const text = $('smsText').value.trim();
-  if (!to || !text) { $('smsSendMsg').textContent = 'Nhập số và nội dung.'; return; }
+  if (!to || !text) { smsSetStatus('Nhập số người nhận và nội dung.', 'err'); return; }
   $('smsSendBtn').disabled = true;
-  $('smsSendMsg').textContent = 'Đang gửi...';
+  smsSetStatus('Đang gửi...');
   try {
     const r = await fetch(`${API}?action=sms_send`, {
       method: 'POST',
@@ -1684,20 +1924,22 @@ async function sendSms() {
     });
     const d = await r.json();
     if (d.ok) {
-      $('smsSendMsg').textContent = 'Đã gửi!';
+      smsSetStatus(`✓ Đã gửi tới ${to}`, 'ok');
       $('smsText').value = '';
+      smsUpdateCount();
+      setTimeout(loadSms, 8000);
     } else {
-      $('smsSendMsg').textContent = 'Lỗi: ' + (d.error || d.output || 'Thất bại');
+      smsSetStatus('Lỗi: ' + (d.error || d.output || 'Gửi thất bại'), 'err');
     }
   } catch (e) {
-    $('smsSendMsg').textContent = 'Lỗi kết nối: ' + e.message;
+    smsSetStatus('Lỗi kết nối: ' + e.message, 'err');
   } finally {
     $('smsSendBtn').disabled = false;
   }
 }
 
 async function delSms(idx) {
-  if (idx === 'all' && !confirm('Xóa toàn bộ tin nhắn SMS?')) return;
+  if (idx === 'all' && !confirm('Xoá toàn bộ tin nhắn SMS?')) return;
   try {
     await fetch(`${API}?action=sms_delete&index=${encodeURIComponent(idx)}`, { cache: 'no-store' });
     loadSms();
@@ -1708,6 +1950,8 @@ window.delSms = delSms;
 $('smsSendBtn').addEventListener('click', sendSms);
 $('smsReloadBtn').addEventListener('click', loadSms);
 $('smsDelAllBtn').addEventListener('click', () => delSms('all'));
+$('smsText').addEventListener('input', smsUpdateCount);
+$('smsText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendSms(); });
 
 async function load() {
   try {
@@ -1921,7 +2165,7 @@ function applyThemeState(st, persistServer) {
   const isLight = mode === 'light' || bgLum > 0.55;
 
   document.body.classList.toggle('light', isLight);
-  if ($('modeBtn')) $('modeBtn').textContent = isLight ? '☀️' : '🌙';
+  if ($('modeBtn')) $('modeBtn').innerHTML = isLight ? '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>' : '<svg class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
   root.setProperty('--bg', curTheme.bg);
   root.setProperty('--text', curTheme.text);
@@ -2079,10 +2323,10 @@ modalWrap.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
       <label class="chk"><input type="checkbox" id="chkFx" checked /> Hiệu ứng chuyển động</label>
       <div style="display:flex;gap:6px">
-        <label class="btn" style="padding:6px 10px;font-size:0.76rem;cursor:pointer">
+        <label class="btn" style="cursor:pointer">
           🖼 Ảnh riêng <input type="file" id="bgUpload" accept="image/*" style="display:none" />
         </label>
-        <button type="button" style="padding:6px 10px;font-size:0.76rem" onclick="resetCurrentTheme()">Mặc định</button>
+        <button type="button" onclick="resetCurrentTheme()">Mặc định</button>
       </div>
     </div>
   </div>`;
